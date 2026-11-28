@@ -17,10 +17,15 @@ const rightAscension = (l: number, b: number) =>
 const declination = (l: number, b: number) =>
   Math.asin(Math.sin(b) * Math.cos(OBLIQUITY) + Math.cos(b) * Math.sin(OBLIQUITY) * Math.sin(l));
 
-function sunCoords(d: number) {
+// The sun's mean anomaly m and ecliptic longitude l
+function sunOrbit(d: number) {
   const m = RAD * (357.5291 + 0.98560028 * d);
   const center = RAD * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m));
-  const l = m + center + RAD * 102.9372 + Math.PI;
+  return { m, l: m + center + RAD * 102.9372 + Math.PI };
+}
+
+function sunCoords(d: number) {
+  const { l } = sunOrbit(d);
   return { ra: rightAscension(l, 0), dec: declination(l, 0) };
 }
 
@@ -43,6 +48,25 @@ function position(date: Date, { lat, lng }: typeof OSLO, { ra, dec }: { ra: numb
 }
 
 export const sunAt = (date: Date, place = OSLO) => position(date, place, sunCoords(days(date)));
+
+// Sunrise and sunset around the solar noon nearest to date, when the top of the sun touches the horizon, refraction
+// included. They are null when the sun stays up all day (midnight sun) or down all day (polar night)
+const J0 = 0.0009;
+const SUNRISE_ALTITUDE = -0.833 * RAD;
+export function sunTimes(date: Date, { lat, lng }: typeof OSLO = OSLO) {
+  const phi = RAD * lat;
+  const lw = (-RAD * lng) / (2 * Math.PI);
+  const cycle = Math.round(days(date) - J0 - lw);
+  const { m, l } = sunOrbit(J0 + lw + cycle);
+  const dec = declination(l, 0);
+  const correction = 0.0053 * Math.sin(m) - 0.0069 * Math.sin(2 * l);
+  const noon = J0 + lw + cycle + correction;
+  const cosHalfDay = (Math.sin(SUNRISE_ALTITUDE) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
+  const toDate = (d: number) => new Date((d + 0.5 + J2000_FROM_1970) * DAY_MS);
+  if (Math.abs(cosHalfDay) > 1) return { noon: toDate(noon), rise: null, set: null };
+  const halfDay = Math.acos(cosHalfDay) / (2 * Math.PI);
+  return { noon: toDate(noon), rise: toDate(noon - halfDay), set: toDate(noon + halfDay) };
+}
 
 // Phase runs from 0 (new) through 0.5 (full) back to 1, and fraction is how much of the disc is lit
 export function moonAt(date: Date, place = OSLO) {

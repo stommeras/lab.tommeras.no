@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test';
-import { moonAt, moonPath, sunAt } from './sky';
+import { moonAt, moonPath, sunAt, sunTimes } from './sky';
 
 // Solar noon in Oslo is around 13:20 in summer time and 12:20 in winter time. At noon the sun stands at
 // 90° - 59.91° ± 23.44°, due south
@@ -42,4 +42,38 @@ test('the lit part of the moon bulges to the right while it waxes', () => {
   expect(moonPath(0.5, 1)).toBe('M0 -1A1 1 0 0 0 0 1A1 1 0 0 0 0 -1Z');
   expect(moonPath(0.1, 1)).toBe('M0 -1A1 1 0 0 1 0 1A0.809 1 0 0 0 0 -1Z');
   expect(moonPath(0.9, 1)).toBe('M0 -1A1 1 0 0 0 0 1A0.809 1 0 0 1 0 -1Z');
+});
+
+const clock = (date: Date | null) =>
+  date?.toLocaleTimeString('nb-NO', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit' });
+
+// From the almanac at timeanddate.com, which the formulas match to within a couple of minutes
+test('sunrise and sunset on the solstices in Oslo', () => {
+  const minutes = (date: Date | null, hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    const [ch, cm] = clock(date)!.split(':').map(Number);
+    return Math.abs(ch * 60 + cm - (h * 60 + m));
+  };
+  const summer = sunTimes(new Date('2026-06-21T12:00:00+02:00'));
+  expect(minutes(summer.rise, '03:54')).toBeLessThanOrEqual(3);
+  expect(minutes(summer.set, '22:44')).toBeLessThanOrEqual(3);
+  const winter = sunTimes(new Date('2026-12-21T12:00:00+01:00'));
+  expect(minutes(winter.rise, '09:18')).toBeLessThanOrEqual(3);
+  expect(minutes(winter.set, '15:12')).toBeLessThanOrEqual(3);
+});
+
+test('the times are for the solar noon nearest to the date', () => {
+  // At 23:00 the noon that day is nearer than the one the next day, so the sun has already set
+  const date = new Date('2026-12-21T23:00:00+01:00');
+  const { noon, rise, set } = sunTimes(date);
+  expect(Math.abs(noon.getTime() - date.getTime())).toBeLessThan(12 * 3_600_000);
+  expect(rise!.getTime()).toBeLessThan(noon.getTime());
+  expect(set!.getTime()).toBeLessThan(date.getTime());
+});
+
+test('no sunrise or sunset in midnight sun and polar night', () => {
+  const tromsø = { lat: 69.65, lng: 18.96 };
+  expect(sunTimes(new Date('2026-06-21T12:00:00+02:00'), tromsø)).toMatchObject({ rise: null, set: null });
+  expect(sunTimes(new Date('2026-12-21T12:00:00+01:00'), tromsø)).toMatchObject({ rise: null, set: null });
+  expect(sunAt(new Date('2026-06-21T00:45:00+02:00'), tromsø).altitude).toBeGreaterThan(0);
 });
