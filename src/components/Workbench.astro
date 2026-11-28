@@ -116,10 +116,6 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
   const y = Math.min(CARD_CENTER.max, Math.max(CARD_CENTER.min, ((sy0 + sy1) / 2 - top) / height));
   return `--x: ${(x * 100).toFixed(2)}%; --y: ${(y * 100).toFixed(2)}%; --side: ${right ? 0 : -100}%`;
 };
-
-// The hobbit meal clock gets a label above its plate with the meal right now
-const mealTag = ({ screen: [sx0, sy0, sx1] }: Drawn) =>
-  `--x: ${((((sx0 + sx1) / 2 - left) / width) * 100).toFixed(2)}%; --y: ${(((sy0 + 4 - top) / height) * 100).toFixed(2)}%`;
 ---
 
 <div class:list={['bench', 'voxel-art', className]} style={`aspect-ratio: ${width} / ${height}; --lift: ${LIFT}px`}>
@@ -178,47 +174,13 @@ const mealTag = ({ screen: [sx0, sy0, sx1] }: Drawn) =>
               </div>
             </div>
           </a>
-          {id === 'hobbitmaltid' && <span class="meal-tag" style={mealTag(object)} />}
         </li>
       );
     })}
   </ol>
 </div>
 
-<script>
-  import { mealAt } from '../experiments/hobbitmaltid/meals';
-
-  const tag = document.querySelector<HTMLElement>('.meal-tag');
-  const update = () => {
-    const date = new Date();
-    tag!.textContent = `Måltid: ${mealAt(date.getHours() * 60 + date.getMinutes()).now}`;
-  };
-  if (tag) {
-    update();
-    setInterval(update, 60_000);
-  }
-</script>
-
 <style>
-  .meal-tag {
-    position: absolute;
-    top: var(--y);
-    left: var(--x);
-    translate: -50% -100%;
-    z-index: 98;
-    padding: 2px 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .meal-tag:empty {
-    display: none;
-  }
-
   .bench {
     position: relative;
     isolation: isolate;
