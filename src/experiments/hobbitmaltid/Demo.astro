@@ -1,0 +1,105 @@
+---
+import { MEALS } from './meals';
+
+const clock = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+---
+
+<div class="clock">
+  <p class="now">
+    Nå er det <strong>…</strong>
+  </p>
+  <p class="next" aria-live="polite"></p>
+  <ol>
+    {MEALS.map(([h, m, name]) => (
+      <li data-meal={name}>
+        <time>{clock(h, m)}</time> {name}
+      </li>
+    ))}
+  </ol>
+</div>
+
+<script>
+  import { mealAt } from './meals';
+
+  const strong = document.querySelector('.clock .now strong')!;
+  const next = document.querySelector('.clock .next')!;
+  const items = document.querySelectorAll<HTMLElement>('.clock li');
+
+  const duration = (minutes: number) => {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const parts = [h && `${h} ${h === 1 ? 'time' : 'timer'}`, m && `${m} ${m === 1 ? 'minutt' : 'minutter'}`];
+    return parts.filter(Boolean).join(' og ') || 'under ett minutt';
+  };
+
+  function update() {
+    const date = new Date();
+    const meal = mealAt(date.getHours() * 60 + date.getMinutes());
+    strong.textContent = `${meal.now}!`;
+    next.textContent = `${meal.next[0].toUpperCase()}${meal.next.slice(1)} om ${duration(meal.minutesLeft)}.`;
+    for (const item of items) item.toggleAttribute('data-current', item.dataset.meal === meal.now);
+  }
+
+  update();
+  setInterval(update, 10_000);
+</script>
+
+<style>
+  .clock {
+    margin: 32px 0 48px;
+    padding: 32px 24px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    text-align: center;
+  }
+
+  .now {
+    margin: 0;
+    font-size: clamp(1.5rem, 6vw, 2.5rem);
+  }
+
+  .now strong {
+    color: var(--peach);
+  }
+
+  .next {
+    min-height: 1.5em;
+    color: var(--muted);
+  }
+
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    transition:
+      color 0.4s ease,
+      border-color 0.4s ease;
+  }
+
+  li[data-current] {
+    border-color: var(--peach);
+    color: var(--fg);
+  }
+
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    li {
+      transition: none;
+    }
+  }
+</style>
