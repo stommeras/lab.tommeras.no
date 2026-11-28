@@ -1,0 +1,175 @@
+---
+import { svg, transliterate, type Word } from './tengwar';
+
+const samples = ['Ikke alle som vandrer, har gått seg vill.', 'Blåbærsyltetøy', 'Hei, verden!'];
+
+// The key under the text: every letter and digraph with its sign, rendered at build time
+const first = (text: string) => transliterate(text)[0] as Word;
+const key = [
+  ...'b d f g h j k l m n p r s t v'.split(' ').map((letter) => [letter, letter]),
+  ['kj tj', 'kj'],
+  ['sj skj', 'sj'],
+  ['gj hj', 'gj'],
+  ['ng', 'ng'],
+  ...'a e i o u y æ ø å'.split(' ').map((vowel) => [vowel, vowel]),
+].map(([label, text]) => ({ label, svg: svg(first(text)) }));
+---
+
+<div class="tengwar">
+  <label for="tengwar-input">Skriv på norsk</label>
+  <textarea id="tengwar-input" rows="3" spellcheck="false">{samples[0]}</textarea>
+  <div class="samples">
+    {samples.map((sample) => (
+      <button type="button" data-sample={sample}>
+        {sample}
+      </button>
+    ))}
+  </div>
+  <div class="output" role="img" aria-label={`I tengwar: ${samples[0]}`}>
+    {transliterate(samples[0]).map((word) => (word === '\n' ? <br /> : <Fragment set:html={svg(word)} />))}
+  </div>
+  <details>
+    <summary>Tegnene</summary>
+    <ul class="key">
+      {key.map(({ label, svg }) => (
+        <li>
+          <Fragment set:html={svg} />
+          <span>{label}</span>
+        </li>
+      ))}
+    </ul>
+  </details>
+</div>
+
+<script>
+  import { svg, transliterate } from './tengwar';
+
+  const input = document.querySelector<HTMLTextAreaElement>('#tengwar-input')!;
+  const output = document.querySelector<HTMLElement>('.tengwar .output')!;
+
+  // svg() escapes the characters it can't transliterate, so the markup only holds what it built
+  const update = () => {
+    output.innerHTML = transliterate(input.value)
+      .map((word) => (word === '\n' ? '<br>' : svg(word)))
+      .join(' ');
+    output.ariaLabel = `I tengwar: ${input.value}`;
+  };
+
+  input.addEventListener('input', update);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.tengwar [data-sample]')) {
+    button.addEventListener('click', () => {
+      input.value = button.dataset.sample!;
+      update();
+    });
+  }
+  update();
+</script>
+
+<style>
+  .tengwar {
+    display: grid;
+    gap: 12px;
+    margin: 32px 0 48px;
+  }
+
+  label {
+    color: var(--muted);
+  }
+
+  textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    resize: vertical;
+  }
+
+  .samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:hover {
+    border-color: var(--pink);
+  }
+
+  .output {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.6em;
+    min-height: 6em;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg);
+    font-size: clamp(20px, 5vw, 32px);
+  }
+
+  .output br {
+    flex-basis: 100%;
+  }
+
+  .tengwar :global(svg) {
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .tengwar :global(svg :is(circle, text)) {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .tengwar :global(.tehta) {
+    color: var(--pink);
+  }
+
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+
+  .key {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 20px;
+  }
+
+  .key li {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .key span {
+    color: var(--muted);
+    font-size: 14px;
+  }
+</style>
