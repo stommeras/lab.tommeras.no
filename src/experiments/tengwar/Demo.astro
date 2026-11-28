@@ -12,13 +12,18 @@ const samples = [
 // The key under the text: every letter and digraph with its sign, rendered at build time
 const first = (text: string) => transliterate(text)[0] as Word;
 const key = [
-  ...'b d f g h j k l m n p r s t v'.split(' ').map((letter) => [letter, letter]),
+  ...'b d f g h j k l m n p'.split(' ').map((letter) => [letter, letter]),
+  // r is rómen only before a vowel, so the key shows both
+  ['r', 'r'],
+  ['r foran vokal', 'ra'],
+  ...'s t v'.split(' ').map((letter) => [letter, letter]),
   ['kj tj', 'kj'],
   ['sj skj', 'sj'],
   ['gj hj', 'gj'],
   ['ng', 'ng'],
   ...'a e i o u y æ ø å'.split(' ').map((vowel) => [vowel, vowel]),
-].map(([label, text]) => ({ label, svg: svg(first(text)) }));
+  // Only the first sign, which drops the carrier after ra
+].map(([label, text]) => ({ label, svg: svg(first(text).slice(0, 1)) }));
 ---
 
 <div class="tengwar">

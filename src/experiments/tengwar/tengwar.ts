@@ -96,7 +96,8 @@ const ACCENTED: Record<string, string> = {
 // Returns one word per run of letters. A line break is its own entry, so the visitor's lines stay
 export function transliterate(text: string): (Word | '\n')[] {
   const words: (Word | '\n')[] = [];
-  for (const line of text.toLowerCase().split('\n')) {
+  // NFC turns a letter typed as base plus combining accent into one character, so é maps to e
+  for (const line of text.normalize('NFC').split('\n')) {
     if (words.length) words.push('\n');
     for (const chunk of line.split(/\s+/).filter(Boolean)) words.push(word(chunk));
   }
@@ -112,17 +113,33 @@ function word(chunk: string): Word {
     if (pending) signs.push({ glyph: 'carrier', tehta: pending });
     pending = undefined;
   };
-  const letter = (at: number) => ACCENTED[chunk[at]] ?? chunk[at];
+  // Lowercased one character at a time, so a character the mode doesn't cover keeps its case
+  const letter = (at: number) => {
+    const char = chunk.charAt(at).toLowerCase();
+    return ACCENTED[char] ?? char;
+  };
 
   for (let i = 0; i < chunk.length;) {
     const char = letter(i);
-    const consonant = DIGRAPHS.find((d) => chunk.startsWith(d, i)) ?? (LETTERS[char] ? char : undefined);
+    // The n in nng doubles the n before it, as in inngang, instead of starting ng
+    const consonant =
+      DIGRAPHS.find((d) => !(d === 'ng' && previous === 'n') && chunk.slice(i, i + d.length).toLowerCase() === d) ??
+      (LETTERS[char] ? char : undefined);
     if (consonant) {
       i += consonant.length;
       const last = signs.at(-1);
-      // A doubled consonant is one tengwa with a bar under it
-      if (consonant === previous && !pending && last && 'glyph' in last && !last.bar) {
+      // A doubled consonant is one tengwa with a bar under it. x is two tengwar, so xx stays four
+      if (
+        consonant === previous &&
+        LETTERS[consonant].length === 1 &&
+        !pending &&
+        last &&
+        'glyph' in last &&
+        !last.bar
+      ) {
         last.bar = true;
+        // The first r of rr saw an r after it and became óre. Before a vowel the pair is rómen
+        if (consonant === 'r' && VOWELS[letter(i)]) last.glyph = 'romen';
         continue;
       }
       // Rómen before a vowel, óre before a consonant or at the end
@@ -138,13 +155,15 @@ function word(chunk: string): Word {
       previous = consonant;
       continue;
     }
-    i++;
+    // A whole code point, so an emoji isn't split into two halves of a surrogate pair
+    const raw = String.fromCodePoint(chunk.codePointAt(i)!);
+    i += raw.length;
     previous = char;
     flush();
     if (VOWELS[char]) pending = VOWELS[char];
     else if (char === ',') signs.push({ glyph: 'pusta' });
     else if (char === '.') signs.push({ glyph: 'dobbel-pusta' });
-    else signs.push({ latin: chunk[i - 1] });
+    else signs.push({ latin: raw });
   }
   flush();
   return signs;

@@ -57,3 +57,15 @@ test('accents, case, punctuation and line breaks', () => {
 test('text the mode does not cover is escaped in the SVG', () => {
   expect(svg([{ latin: '<' }])).toContain('&#60;');
 });
+
+test('rr before a vowel is rómen, x doubles as two tengwar, nng is a doubled n', () => {
+  expect(read('berre xx inngang')).toEqual([
+    'umbar romen+e= carrier+e',
+    'quesse silme quesse silme',
+    'numen+i= ungwe nwalme+a',
+  ]);
+});
+
+test('decomposed accents, emoji and case outside the mode', () => {
+  expect(read('é 😀 Ç')).toEqual(['carrier+e', '😀', 'Ç']);
+});
