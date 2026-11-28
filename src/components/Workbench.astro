@@ -34,17 +34,63 @@ const width = W + D + 4 * M + 2;
 const tableTop = Math.min(-M - 1, ...[...drawn.values()].map(({ screen }) => screen[1])) - LIFT - 1;
 const floor = (W + D) / 2 + M - bottom + 1;
 
+const slab = (x0: number, y0: number, x1: number, y1: number, z: number, thickness: number) => [
+  [
+    'y',
+    outline([
+      [x0, y1, z],
+      [x1, y1, z],
+      [x1, y1, z - thickness],
+      [x0, y1, z - thickness],
+    ]),
+  ],
+  [
+    'x',
+    outline([
+      [x1, y0, z],
+      [x1, y1, z],
+      [x1, y1, z - thickness],
+      [x1, y0, z - thickness],
+    ]),
+  ],
+  ['t', rectangle(x0, y0, x1, y1, z)],
+];
+
 // The back wall stands against the far edge of the table, along x, and grows the scene upward without moving anything
-// on the table. Its widgets are drawn in wall coordinates: u runs along the wall from x = 0, and v runs down from the
-// top of the wall, in voxels
-const WALL = { height: 46, thickness: 2 };
+// on the table. Things on the wall are drawn in wall coordinates on a plane at some y: u runs along x, and v runs down
+// from the top of the wall, in voxels
+const WALL = { height: 46, thickness: 4 };
 const wallTop = -M - WALL.thickness - WALL.height - 1;
 const top = Math.min(tableTop, wallTop);
 const height = floor - top;
 const viewBox = `${left} ${top} ${width} ${height}`;
-const onWall = `matrix(1 .5 0 1 ${M} ${-M / 2 - WALL.height})`;
+const onPlane = (y: number) => `matrix(1 .5 0 1 ${-y} ${y / 2 - WALL.height})`;
+const zAt = (v: number) => WALL.height - v;
 const wallX0 = -M - WALL.thickness;
+const back = -M - WALL.thickness;
+
+// The window is a hole into the wall with the glass at the back. Of the sides of the hole, only the left one and the
+// floor face the viewer
+const WINDOW = { u: 10, v: 5, width: 36, height: 23, depth: 3 };
+const glass = -M - WINDOW.depth;
+const [wx0, wx1, wz0, wz1] = [WINDOW.u, WINDOW.u + WINDOW.width, zAt(WINDOW.v + WINDOW.height), zAt(WINDOW.v)];
+const hole = outline([
+  [wx0, -M, wz1],
+  [wx1, -M, wz1],
+  [wx1, -M, wz0],
+  [wx0, -M, wz0],
+]);
 const wall: [string, string][] = [
+  [
+    'x',
+    outline([
+      [wx0, glass, wz1],
+      [wx0, -M, wz1],
+      [wx0, -M, wz0],
+      [wx0, glass, wz0],
+    ]),
+  ],
+  ['t', rectangle(wx0, glass, wx1, -M, wz0)],
   [
     'y',
     outline([
@@ -52,32 +98,26 @@ const wall: [string, string][] = [
       [W + M, -M, WALL.height],
       [W + M, -M, bottom],
       [wallX0, -M, bottom],
-    ]),
+    ]) + hole,
   ],
   [
     'x',
     outline([
-      [W + M, -M - WALL.thickness, WALL.height],
+      [W + M, back, WALL.height],
       [W + M, -M, WALL.height],
       [W + M, -M, bottom],
-      [W + M, -M - WALL.thickness, bottom],
+      [W + M, back, bottom],
     ]),
   ],
-  ['t', rectangle(wallX0, -M - WALL.thickness, W + M, -M, WALL.height)],
+  ['t', rectangle(wallX0, back, W + M, -M, WALL.height)],
 ];
+const sill = slab(wx0 - 1.5, -M, wx1 + 1.5, -M + 2, wz0, 1);
 
-const WINDOW = { u: 10, v: 5, width: 36, height: 23, frame: 1.5 };
-const sky = {
-  u: WINDOW.u + WINDOW.frame,
-  v: WINDOW.v + WINDOW.frame,
-  width: WINDOW.width - 2 * WINDOW.frame,
-  height: WINDOW.height - 2 * WINDOW.frame,
-};
+const sky = { u: WINDOW.u, v: WINDOW.v, width: WINDOW.width, height: WINDOW.height };
 const horizon = sky.v + sky.height - 3;
-// The frame around the sky, and bars that leave the middle free for the sun at noon
+// The glazing frame, with bars that leave the middle free for the sun at noon
 const bars =
-  `M${sky.u - WINDOW.frame / 2} ${sky.v - WINDOW.frame / 2}h${sky.width + WINDOW.frame}v${sky.height + WINDOW.frame}` +
-  `h${-sky.width - WINDOW.frame}Z` +
+  `M${sky.u} ${sky.v}h${sky.width}v${sky.height}h${-sky.width}Z` +
   [1, 2].map((i) => `M${sky.u + (i * sky.width) / 3} ${sky.v}v${sky.height}`).join('') +
   `M${sky.u} ${sky.v + sky.height * 0.4}h${sky.width}`;
 // ponytail: fixed stars, a real star map if anyone ever looks closely
@@ -112,37 +152,25 @@ const notes: Note[] = [
   { heading: 'Klokka', fill: 'clock' },
   { heading: 'Nyeste', lines: wrap(newest.data.title), href: `/${newest.id}/` },
 ];
-const BOARD = { u: 60, v: 5, width: 62, height: 24, frame: 1.2 };
-const NOTE = { width: 20, height: 16, gap: 2 };
+// The board stands out from the wall, and the notes lie flat on its front
+const BOARD = { u: 60, v: 5, width: 62, height: 24, frame: 1.2, depth: 1.5 };
+const corkFront = -M + BOARD.depth;
+const board = slab(BOARD.u, -M, BOARD.u + BOARD.width, corkFront, zAt(BOARD.v), BOARD.height);
+const NOTE = { width: 20, height: 16, pin: 1.5 };
 const noteSpacing = (BOARD.width - notes.length * NOTE.width) / (notes.length + 1);
-const notePlaces = notes.map((note, i) => ({
-  ...note,
-  u: BOARD.u + noteSpacing + i * (NOTE.width + noteSpacing),
-  v: BOARD.v + (BOARD.height - NOTE.height) / 2 + (i % 2 ? 1 : -1),
-  tilt: i % 2 ? 2 : -2.5,
-}));
+const notePlaces = notes.map((note, i) => {
+  const u = BOARD.u + noteSpacing + i * (NOTE.width + noteSpacing);
+  const v = BOARD.v + (BOARD.height - NOTE.height) / 2 + (i % 2 ? 1 : -1);
+  const tilt = i % 2 ? 2 : -2.5;
+  // Each note turns around its top middle, and its pin is a voxel sticking out of it
+  const [pu, pv] = [
+    u + NOTE.width / 2 - NOTE.pin * Math.sin((tilt * Math.PI) / 180),
+    v + NOTE.pin * Math.cos((tilt * Math.PI) / 180),
+  ];
+  const pin = slab(pu - 0.5, corkFront, pu + 0.5, corkFront + 1, zAt(pv) + 0.5, 1);
+  return { ...note, u, v, tilt, pin };
+});
 
-const slab = (x0: number, y0: number, x1: number, y1: number, z: number, thickness: number) => [
-  [
-    'y',
-    outline([
-      [x0, y1, z],
-      [x1, y1, z],
-      [x1, y1, z - thickness],
-      [x0, y1, z - thickness],
-    ]),
-  ],
-  [
-    'x',
-    outline([
-      [x1, y0, z],
-      [x1, y1, z],
-      [x1, y1, z - thickness],
-      [x1, y0, z - thickness],
-    ]),
-  ],
-  ['t', rectangle(x0, y0, x1, y1, z)],
-];
 const table = slab(-M, -M, W + M, D + M, -T, WOOD.thickness);
 const mat = slab(0, 0, W, D, 0, T);
 let seams = '';
@@ -212,10 +240,7 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
 
 <div class:list={['bench', 'voxel-art', className]} style={`aspect-ratio: ${width} / ${height}; --lift: ${LIFT}px`}>
   <svg class="wall" viewBox={viewBox} aria-hidden="true">
-    {wall.map(([face, d]) => (
-      <path class={face} style="--c: var(--wall)" d={d} />
-    ))}
-    <g transform={onWall}>
+    <g transform={onPlane(glass)}>
       <clipPath id="wall-sky">
         <rect x={sky.u} y={sky.v} width={sky.width} height={sky.height} />
       </clipPath>
@@ -239,9 +264,14 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
         <path class="hills" d={hills} />
       </g>
       <path class="window-frame" d={bars} />
-      <rect class="sill" x={WINDOW.u - 1.5} y={WINDOW.v + WINDOW.height} width={WINDOW.width + 3} height="1.5" />
-
-      <rect class="board-frame" x={BOARD.u} y={BOARD.v} width={BOARD.width} height={BOARD.height} />
+    </g>
+    {wall.map(([face, d]) => (
+      <path class={face} style="--c: var(--wall)" fill-rule="evenodd" d={d} />
+    ))}
+    {[...sill, ...board].map(([face, d]) => (
+      <path class={face} style="--c: var(--wood)" d={d} />
+    ))}
+    <g transform={onPlane(corkFront)}>
       <rect
         class="cork"
         x={BOARD.u + BOARD.frame}
@@ -252,7 +282,8 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
       {notePlaces.map(({ heading, lines = [], fill, href, u, v, tilt }) => {
         const note = (
           <g class="note" transform={`rotate(${tilt} ${u + NOTE.width / 2} ${v})`} data-fill={fill}>
-            <rect x={u} y={v} width={NOTE.width} height={NOTE.height} />
+            <rect class="shadow" x={u + 0.4} y={v + 0.6} width={NOTE.width} height={NOTE.height} />
+            <rect class="paper" x={u} y={v} width={NOTE.width} height={NOTE.height} />
             <text x={u + 2} y={v + 4.5} class="heading">
               {heading}
             </text>
@@ -261,7 +292,6 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
                 {lines[i]}
               </text>
             ))}
-            <circle class="pin" cx={u + NOTE.width / 2} cy={v + 1.5} r="0.9" />
           </g>
         );
         return href ? (
@@ -273,6 +303,11 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
         );
       })}
     </g>
+    {notePlaces
+      .flatMap(({ pin }) => pin)
+      .map(([face, d]) => (
+        <path class={face} style="--c: var(--pink)" d={d} />
+      ))}
   </svg>
   <svg class="mat" viewBox={viewBox} aria-hidden="true">
     {table.map(([face, d]) => (
@@ -423,12 +458,7 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
   .window-frame {
     fill: none;
     stroke: var(--wood);
-    stroke-width: 1.5;
-  }
-
-  .sill {
-    fill: color-mix(in oklch, var(--wood), black 15%);
-    stroke: none;
+    stroke-width: 0.8;
   }
 
   .sky {
@@ -471,18 +501,18 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     );
   }
 
-  .board-frame {
-    fill: var(--wood);
-  }
-
   .cork {
     fill: light-dark(
       color-mix(in oklch, var(--peach) 35%, var(--surface)),
-      color-mix(in oklch, var(--peach) 30%, var(--bg))
+      color-mix(in oklch, var(--peach) 50%, var(--bg))
     );
   }
 
-  .note rect {
+  .note .shadow {
+    fill: light-dark(rgb(42 38 56 / 0.25), rgb(0 0 0 / 0.5));
+  }
+
+  .note .paper {
     fill: var(--surface);
     stroke: color-mix(in oklch, var(--fg) 15%, transparent);
     stroke-width: 0.15;
@@ -499,16 +529,12 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     font-size: 1.8px;
   }
 
-  .pin {
-    fill: var(--pink);
-  }
-
   .wall a {
     text-decoration: none;
     pointer-events: visiblePainted;
   }
 
-  .wall a:hover rect {
+  .wall a:hover .paper {
     stroke: var(--pink);
     stroke-width: 0.3;
   }
