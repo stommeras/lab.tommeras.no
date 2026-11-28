@@ -7,46 +7,48 @@ const show = (sign: Sign) =>
   'latin' in sign ? sign.latin : sign.glyph + (sign.tehta ? `+${sign.tehta}` : '') + (sign.bar ? '=' : '');
 const read = (text: string) => transliterate(text).map((word) => (word === '\n' ? '\n' : word.map(show).join(' ')));
 
-test('a vowel goes over the consonant before it, or a carrier', () => {
-  expect(read('gate')).toEqual(['ungwe+a tinco+e']);
-  expect(read('ord')).toEqual(['carrier+o romen ando']);
-  expect(read('bok')).toEqual(['umbar+o quesse']);
+test('a vowel goes over the consonant after it, or a carrier', () => {
+  expect(read('gate')).toEqual(['ungwe tinco+a carrier+e']);
+  expect(read('bok')).toEqual(['umbar quesse+o']);
 });
 
 test('a second vowel in a row gets its own carrier', () => {
-  expect(read('sau')).toEqual(['silme-nuquerna+a carrier+u']);
+  expect(read('sau')).toEqual(['silme carrier+a carrier+u']);
 });
 
 test('silme turns upside down when it carries a tehta', () => {
-  expect(read('se ost')).toEqual(['silme-nuquerna+e', 'carrier+o silme tinco']);
+  expect(read('se ost')).toEqual(['silme carrier+e', 'silme-nuquerna+o tinco']);
+});
+
+test('rómen before a vowel, óre before a consonant or at the end', () => {
+  expect(read('rar ord')).toEqual(['romen ore+a', 'ore+o ando']);
 });
 
 test('æ, ø and å have their own tehtar', () => {
-  expect(read('blåbærsyltetøy')).toEqual([
-    'umbar lambe+å umbar+æ romen silme-nuquerna+y lambe tinco+e tinco+ø carrier+y',
-  ]);
+  expect(read('blåbærsyltetøy')).toEqual(['umbar lambe umbar+å ore+æ silme lambe+y tinco tinco+e carrier+ø carrier+y']);
 });
 
 test('a doubled consonant is one tengwa with a bar under it', () => {
-  expect(read('takk')).toEqual(['tinco+a quesse=']);
-  expect(read('alle')).toEqual(['carrier+a lambe+e=']);
+  expect(read('takk')).toEqual(['tinco quesse+a=']);
+  expect(read('alle')).toEqual(['lambe+a= carrier+e']);
 });
 
 test('digraphs for single sounds', () => {
   expect(read('skjære sjø kjøtt gjest sang')).toEqual([
-    'harma+æ romen+e',
-    'harma+ø',
-    'calma+ø tinco=',
-    'anna+e silme tinco',
-    'silme-nuquerna+a nwalme',
+    'harma romen+æ carrier+e',
+    'harma carrier+ø',
+    'calma tinco+ø=',
+    'anna silme-nuquerna+e tinco',
+    'silme nwalme+a',
   ]);
 });
 
 test('accents, case, punctuation and line breaks', () => {
-  expect(read('Kafé, ÖL!\nx 7')).toEqual([
-    'quesse+a formen+e pusta',
-    'carrier+ø lambe dobbel-pusta',
+  expect(read('Kafé, ÖL!\nja. x 7')).toEqual([
+    'quesse formen+a carrier+e pusta',
+    'lambe+ø !',
     '\n',
+    'anna carrier+a dobbel-pusta',
     'quesse silme',
     '7',
   ]);

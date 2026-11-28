@@ -1,11 +1,11 @@
 // Norwegian to Tengwar in a general-use mode: consonants are tengwar, vowels are tehtar written over the consonant
-// before them, or over a short carrier when there is none. The note in index.md explains the choices.
+// after them, or over a short carrier when there is none. The note in index.md explains the choices.
 
 export type Tehta = 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'æ' | 'ø' | 'å';
 
 // The primary tengwar as [series, grade]. Series 0 and 1 have their bows on the right, open and closed. Series 2 and
 // 3 have them on the left. Grades 1 and 2 have a stem below the line, 3 and 4 a stem above it, 5 and 6 a short one.
-// Odd grades have one bow, even grades two.
+// Grades 2, 4 and 5 have two bows, the others one.
 const PRIMARY = {
   tinco: [0, 1],
   parma: [1, 1],
@@ -20,6 +20,7 @@ const PRIMARY = {
   numen: [0, 5],
   malta: [1, 5],
   nwalme: [3, 5],
+  ore: [0, 6],
   vala: [1, 6],
   anna: [2, 6],
 } as const satisfies Record<string, [number, number]>;
@@ -42,7 +43,8 @@ const SILME_NUQUERNA = OTHER.silme.replace(
 export type Glyph = keyof typeof PRIMARY | keyof typeof OTHER | 'silme-nuquerna' | 'pusta' | 'dobbel-pusta';
 
 // A tengwa with an optional tehta over it and bar under it, or a character the mode doesn't cover, shown as is
-export type Sign = { glyph: Glyph; tehta?: Tehta; bar?: true } | { latin: string };
+export type Tengwa = { glyph: Glyph; tehta?: Tehta; bar?: true };
+export type Sign = Tengwa | { latin: string };
 export type Word = Sign[];
 
 const LETTERS: Record<string, Glyph[]> = {
@@ -74,7 +76,6 @@ const LETTERS: Record<string, Glyph[]> = {
   x: ['quesse', 'silme'],
   z: ['silme'],
 };
-const NO_TEHTA: Glyph[] = ['carrier', 'pusta', 'dobbel-pusta'];
 const DIGRAPHS = Object.keys(LETTERS).filter((key) => key.length > 1);
 
 const VOWELS: Record<string, Tehta> = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'y', æ: 'æ', ø: 'ø', å: 'å' };
@@ -104,35 +105,48 @@ export function transliterate(text: string): (Word | '\n')[] {
 
 function word(chunk: string): Word {
   const signs: Word = [];
+  // A vowel waits for the consonant after it. If none comes, it goes on a carrier
+  let pending: Tehta | undefined;
   let previous = '';
-  for (let i = 0; i < chunk.length;) {
-    const char = ACCENTED[chunk[i]] ?? chunk[i];
-    const last = signs.at(-1);
-    const digraph = DIGRAPHS.find((d) => chunk.startsWith(d, i));
+  const flush = () => {
+    if (pending) signs.push({ glyph: 'carrier', tehta: pending });
+    pending = undefined;
+  };
+  const letter = (at: number) => ACCENTED[chunk[at]] ?? chunk[at];
 
-    if (digraph) {
-      signs.push(...LETTERS[digraph].map((glyph) => ({ glyph })));
-      previous = digraph;
-      i += digraph.length;
+  for (let i = 0; i < chunk.length;) {
+    const char = letter(i);
+    const consonant = DIGRAPHS.find((d) => chunk.startsWith(d, i)) ?? (LETTERS[char] ? char : undefined);
+    if (consonant) {
+      i += consonant.length;
+      const last = signs.at(-1);
+      // A doubled consonant is one tengwa with a bar under it
+      if (consonant === previous && !pending && last && 'glyph' in last && !last.bar) {
+        last.bar = true;
+        continue;
+      }
+      // Rómen before a vowel, óre before a consonant or at the end
+      const glyphs = consonant === 'r' && !VOWELS[letter(i)] ? (['ore'] as const) : LETTERS[consonant];
+      const [first, ...rest] = glyphs.map((glyph): Tengwa => ({ glyph }));
+      if (pending) {
+        first.tehta = pending;
+        // Silme turns upside down to make room for the tehta
+        if (first.glyph === 'silme') first.glyph = 'silme-nuquerna';
+        pending = undefined;
+      }
+      signs.push(first, ...rest);
+      previous = consonant;
       continue;
     }
     i++;
-    if (LETTERS[char]) {
-      // A doubled consonant is one tengwa with a bar under it
-      if (char === previous && last && 'glyph' in last && !last.tehta && !last.bar) last.bar = true;
-      else signs.push(...LETTERS[char].map((glyph) => ({ glyph })));
-    } else if (VOWELS[char]) {
-      const tehta = VOWELS[char];
-      // Over the consonant before, if it has room. Silme turns upside down to make room
-      if (last && 'glyph' in last && !last.tehta && !NO_TEHTA.includes(last.glyph)) {
-        last.tehta = tehta;
-        if (last.glyph === 'silme') last.glyph = 'silme-nuquerna';
-      } else signs.push({ glyph: 'carrier', tehta });
-    } else if (char === ',') signs.push({ glyph: 'pusta' });
-    else if ('.!?:;'.includes(char)) signs.push({ glyph: 'dobbel-pusta' });
-    else signs.push({ latin: chunk[i - 1] });
     previous = char;
+    flush();
+    if (VOWELS[char]) pending = VOWELS[char];
+    else if (char === ',') signs.push({ glyph: 'pusta' });
+    else if (char === '.') signs.push({ glyph: 'dobbel-pusta' });
+    else signs.push({ latin: chunk[i - 1] });
   }
+  flush();
   return signs;
 }
 
@@ -158,7 +172,7 @@ function bow(left: number, width: number, closed: boolean) {
 }
 
 function primary([series, grade]: readonly [number, number]): Shape {
-  const double = grade % 2 === 0;
+  const double = grade === 2 || grade === 4 || grade === 5;
   const width = double ? 2 * DOUBLE_BOW : BOW;
   let bows = double
     ? bow(0, DOUBLE_BOW, series % 2 === 1) + bow(DOUBLE_BOW - 0.3, DOUBLE_BOW, series % 2 === 1)
@@ -195,6 +209,7 @@ export function shape(glyph: Glyph): Shape {
 // A tehta centered over x
 export function tehtaShape(tehta: Tehta, x: number): Pick<Shape, 'd' | 'dots'> {
   const acute = (dx: number) => `M${x + dx - 1.2},-2.4 L${x + dx + 1.2},-6`;
+  // side 1 bulges to the right, -1 to the left like a c
   const curl = (dx: number, side: 1 | -1) =>
     `M${x + dx - side * 0.6},-6.4 C${x + dx + side * 2},-6.2 ${x + dx + side * 1.6},-3 ${x + dx - side * 0.6},-2.6`;
   switch (tehta) {
@@ -212,9 +227,9 @@ export function tehtaShape(tehta: Tehta, x: number): Pick<Shape, 'd' | 'dots'> {
     case 'i':
       return { d: '', dots: [[x, -4]] };
     case 'o':
-      return { d: curl(0, 1), dots: [] };
-    case 'u':
       return { d: curl(0, -1), dots: [] };
+    case 'u':
+      return { d: curl(0, 1), dots: [] };
     case 'y':
       return {
         d: '',
@@ -226,7 +241,7 @@ export function tehtaShape(tehta: Tehta, x: number): Pick<Shape, 'd' | 'dots'> {
     case 'æ':
       return { d: acute(-1.2) + acute(1.4), dots: [] };
     case 'ø':
-      return { d: curl(-1.4, 1) + curl(1.4, 1), dots: [] };
+      return { d: curl(-1.4, -1) + curl(1.4, -1), dots: [] };
     case 'å':
       return { d: `M${x - 2},-2.6 L${x},-5.8 L${x + 2},-2.6`, dots: [] };
   }
