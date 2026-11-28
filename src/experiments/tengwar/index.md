@@ -1,6 +1,6 @@
 ---
 title: Norsk i tengwar
-date: 2026-11-28
+date: 2026-11-28T15:00:00
 status: ferdig
 language: TypeScript
 tags: [Typografi]
