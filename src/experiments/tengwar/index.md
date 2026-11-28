@@ -4,12 +4,12 @@ date: 2026-11-28
 status: ferdig
 language: TypeScript
 tags: [Typografi]
-summary: Skriv norsk og se det skrevet med tengwar, alfabetet Tolkien laget for alvene. Hvert tegn er en SVG-path jeg har tegnet selv.
+summary: Skriv norsk og se det skrevet med tengwar, et av alfabetene Tolkien laget. Hvert tegn er en SVG-path jeg har tegnet selv.
 ---
 
 Tengwar er ikke et alfabet for ett språk. Tolkien laget et system, og hvert språk får sin egen mode som sier hvilke tegn som betyr hvilke lyder. Det finnes ingen offisiell mode for norsk, så jeg har satt sammen en av den vanlige "general use"-varianten.
 
-Konsonantene er tengwar, og vokalene er små tegn (tehtar) over dem. Reglene følger general use slik [Tecendil sin tengwar-håndbok](https://tecendil.com/tengwar-handbook/) beskriver den, og vokaltegnene er de fra tillegg E i Ringenes herre:
+Konsonantene er tengwar, og vokalene er små tegn (tehtar) over dem. Reglene følger general use slik [Tecendil sin tengwar-håndbok](https://tecendil.com/tengwar-handbook/) beskriver den, og vokaltegnene er de fra Appendix E i den engelske utgaven av The Lord of the Rings:
 
 - En vokal står over konsonanten etter seg. Kommer det ingen konsonant, som på slutten av `gate`, får vokalen en kort stav å stå på. Det er den største forskjellen fra quenya, der vokalen står over konsonanten foran.
 - a er tre prikker, e en strek, i en prikk, o en krøll åpen mot høyre (som en c) og u en krøll åpen mot venstre.
