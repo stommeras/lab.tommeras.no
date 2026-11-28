@@ -1,7 +1,13 @@
 ---
 import { svg, transliterate, type Word } from './tengwar';
 
-const samples = ['Skriv noe her, så kommer det fram i tengwar.', 'Blåbærsyltetøy', 'Hei, verden!'];
+// The two Tolkien quotes are from the owner's copy of the Norwegian translation, not translated here
+const samples = [
+  'Ikke alt som er gull vil glitre.\nIkke alle som vandrer har gått vill.',
+  'Tal, venn, og tred inn',
+  'Blåbærsyltetøy',
+  'Hei, verden!',
+];
 
 // The key under the text: every letter and digraph with its sign, rendered at build time
 const first = (text: string) => transliterate(text)[0] as Word;
