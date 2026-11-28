@@ -12,10 +12,12 @@ interface Props {
   table: Map<string, Drawn>;
   paper?: Drawn['footprint'];
   previews: Map<string, { light: string; dark: string } | undefined>;
+  // The newest experiment of all, for its note on the pinboard
+  newest: CollectionEntry<'experiments'>;
   class?: string;
 }
 
-const { experiments, table: drawn, paper, previews, class: className } = Astro.props;
+const { experiments, table: drawn, paper, previews, newest, class: className } = Astro.props;
 
 const backToFront = ({ footprint: a }: Drawn, { footprint: b }: Drawn) =>
   a[3] <= b[1] ? -1 : b[3] <= a[1] ? 1 : a[0] - b[0];
@@ -29,9 +31,96 @@ const bottom = -T - WOOD.thickness;
 const LIFT = 3;
 const left = -D - 2 * M - 1;
 const width = W + D + 4 * M + 2;
-const top = Math.min(-M - 1, ...[...drawn.values()].map(({ screen }) => screen[1])) - LIFT - 1;
-const height = (W + D) / 2 + M - bottom + 1 - top;
+const tableTop = Math.min(-M - 1, ...[...drawn.values()].map(({ screen }) => screen[1])) - LIFT - 1;
+const floor = (W + D) / 2 + M - bottom + 1;
+
+// The back wall stands against the far edge of the table, along x, and grows the scene upward without moving anything
+// on the table. Its widgets are drawn in wall coordinates: u runs along the wall from x = 0, and v runs down from the
+// top of the wall, in voxels
+const WALL = { height: 46, thickness: 2 };
+const wallTop = -M - WALL.thickness - WALL.height - 1;
+const top = Math.min(tableTop, wallTop);
+const height = floor - top;
 const viewBox = `${left} ${top} ${width} ${height}`;
+const onWall = `matrix(1 .5 0 1 ${M} ${-M / 2 - WALL.height})`;
+const wallX0 = -M - WALL.thickness;
+const wall: [string, string][] = [
+  [
+    'y',
+    outline([
+      [wallX0, -M, WALL.height],
+      [W + M, -M, WALL.height],
+      [W + M, -M, bottom],
+      [wallX0, -M, bottom],
+    ]),
+  ],
+  [
+    'x',
+    outline([
+      [W + M, -M - WALL.thickness, WALL.height],
+      [W + M, -M, WALL.height],
+      [W + M, -M, bottom],
+      [W + M, -M - WALL.thickness, bottom],
+    ]),
+  ],
+  ['t', rectangle(wallX0, -M - WALL.thickness, W + M, -M, WALL.height)],
+];
+
+const WINDOW = { u: 10, v: 5, width: 36, height: 23, frame: 1.5 };
+const sky = {
+  u: WINDOW.u + WINDOW.frame,
+  v: WINDOW.v + WINDOW.frame,
+  width: WINDOW.width - 2 * WINDOW.frame,
+  height: WINDOW.height - 2 * WINDOW.frame,
+};
+const horizon = sky.v + sky.height - 3;
+// The frame around the sky, and bars that leave the middle free for the sun at noon
+const bars =
+  `M${sky.u - WINDOW.frame / 2} ${sky.v - WINDOW.frame / 2}h${sky.width + WINDOW.frame}v${sky.height + WINDOW.frame}` +
+  `h${-sky.width - WINDOW.frame}Z` +
+  [1, 2].map((i) => `M${sky.u + (i * sky.width) / 3} ${sky.v}v${sky.height}`).join('') +
+  `M${sky.u} ${sky.v + sky.height * 0.4}h${sky.width}`;
+// ponytail: fixed stars, a real star map if anyone ever looks closely
+const stars = [
+  [0.08, 0.2],
+  [0.22, 0.55],
+  [0.31, 0.12],
+  [0.47, 0.38],
+  [0.6, 0.1],
+  [0.72, 0.5],
+  [0.86, 0.25],
+  [0.94, 0.62],
+].map(([x, y]) => [sky.u + x * sky.width, sky.v + y * (horizon - sky.v)]);
+const hills = `M${sky.u} ${horizon + 1}Q${sky.u + 8} ${horizon - 2} ${sky.u + 16} ${horizon}T${sky.u + sky.width} ${horizon - 1}V${sky.v + sky.height}H${sky.u}Z`;
+
+// The notes on the pinboard, left to right. The script below fills the text of a note with a fill name
+interface Note {
+  heading: string;
+  lines?: string[];
+  fill?: 'clock';
+  href?: string;
+}
+const NOTE_LINE = 13;
+const wrap = (text: string) => {
+  const lines = [''];
+  for (const word of text.split(' '))
+    if (lines.at(-1)!.length && lines.at(-1)!.length + 1 + word.length > NOTE_LINE) lines.push(word);
+    else lines[lines.length - 1] += (lines.at(-1) ? ' ' : '') + word;
+  return lines;
+};
+const notes: Note[] = [
+  { heading: 'Klokka', fill: 'clock' },
+  { heading: 'Nyeste', lines: wrap(newest.data.title), href: `/${newest.id}/` },
+];
+const BOARD = { u: 60, v: 5, width: 62, height: 24, frame: 1.2 };
+const NOTE = { width: 20, height: 16, gap: 2 };
+const noteSpacing = (BOARD.width - notes.length * NOTE.width) / (notes.length + 1);
+const notePlaces = notes.map((note, i) => ({
+  ...note,
+  u: BOARD.u + noteSpacing + i * (NOTE.width + noteSpacing),
+  v: BOARD.v + (BOARD.height - NOTE.height) / 2 + (i % 2 ? 1 : -1),
+  tilt: i % 2 ? 2 : -2.5,
+}));
 
 const slab = (x0: number, y0: number, x1: number, y1: number, z: number, thickness: number) => [
   [
@@ -109,16 +198,82 @@ const sheet = ([x0, y0, x1, y1]: Drawn['footprint']) => {
 };
 const blueprint = paper && sheet(paper);
 
+// As a share of the table's height, without the wall above it
 const CARD_CENTER = { min: 0.38, max: 0.62 };
 const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
   const right = (sx0 + sx1) / 2 < left + width / 2;
   const x = ((right ? sx1 + 1 : sx0 - 1) - left) / width;
-  const y = Math.min(CARD_CENTER.max, Math.max(CARD_CENTER.min, ((sy0 + sy1) / 2 - top) / height));
+  const between = (share: number) => tableTop + share * (floor - tableTop);
+  const center = Math.min(between(CARD_CENTER.max), Math.max(between(CARD_CENTER.min), (sy0 + sy1) / 2));
+  const y = (center - top) / height;
   return `--x: ${(x * 100).toFixed(2)}%; --y: ${(y * 100).toFixed(2)}%; --side: ${right ? 0 : -100}%`;
 };
 ---
 
 <div class:list={['bench', 'voxel-art', className]} style={`aspect-ratio: ${width} / ${height}; --lift: ${LIFT}px`}>
+  <svg class="wall" viewBox={viewBox} aria-hidden="true">
+    {wall.map(([face, d]) => (
+      <path class={face} style="--c: var(--wall)" d={d} />
+    ))}
+    <g transform={onWall}>
+      <clipPath id="wall-sky">
+        <rect x={sky.u} y={sky.v} width={sky.width} height={sky.height} />
+      </clipPath>
+      <linearGradient id="wall-glow" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" class="glow" />
+        <stop offset="0.7" class="glow" stop-opacity="0" />
+      </linearGradient>
+      <g clip-path="url(#wall-sky)">
+        <rect class="sky" x={sky.u} y={sky.v} width={sky.width} height={sky.height} />
+        <rect class="dusk" x={sky.u} y={sky.v} width={sky.width} height={sky.height} fill="url(#wall-glow)" />
+        <g class="stars">
+          {stars.map(([u, v]) => (
+            <circle cx={u} cy={v} r="0.3" />
+          ))}
+        </g>
+        <circle class="sun" r="2.2" visibility="hidden" />
+        <g class="moon" visibility="hidden">
+          <circle r="1.8" />
+          <path d="" />
+        </g>
+        <path class="hills" d={hills} />
+      </g>
+      <path class="window-frame" d={bars} />
+      <rect class="sill" x={WINDOW.u - 1.5} y={WINDOW.v + WINDOW.height} width={WINDOW.width + 3} height="1.5" />
+
+      <rect class="board-frame" x={BOARD.u} y={BOARD.v} width={BOARD.width} height={BOARD.height} />
+      <rect
+        class="cork"
+        x={BOARD.u + BOARD.frame}
+        y={BOARD.v + BOARD.frame}
+        width={BOARD.width - 2 * BOARD.frame}
+        height={BOARD.height - 2 * BOARD.frame}
+      />
+      {notePlaces.map(({ heading, lines = [], fill, href, u, v, tilt }) => {
+        const note = (
+          <g class="note" transform={`rotate(${tilt} ${u + NOTE.width / 2} ${v})`} data-fill={fill}>
+            <rect x={u} y={v} width={NOTE.width} height={NOTE.height} />
+            <text x={u + 2} y={v + 4.5} class="heading">
+              {heading}
+            </text>
+            {[0, 1].map((i) => (
+              <text x={u + 2} y={v + 8.5 + 3.2 * i} class="line">
+                {lines[i]}
+              </text>
+            ))}
+            <circle class="pin" cx={u + NOTE.width / 2} cy={v + 1.5} r="0.9" />
+          </g>
+        );
+        return href ? (
+          <a href={href} tabindex="-1">
+            {note}
+          </a>
+        ) : (
+          note
+        );
+      })}
+    </g>
+  </svg>
   <svg class="mat" viewBox={viewBox} aria-hidden="true">
     {table.map(([face, d]) => (
       <path class={face} style="--c: var(--wood)" d={d} />
@@ -180,6 +335,55 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
   </ol>
 </div>
 
+<script>
+  import { moonAt, moonPath, sunAt } from '../lib/sky';
+
+  const wall = document.querySelector<SVGSVGElement>('.bench .wall');
+  const sky = wall?.querySelector<SVGRectElement>('.sky');
+
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const time = new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit' });
+  const day = new Intl.DateTimeFormat('nb-NO', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  // The text for each note with a fill, from top to bottom
+  const fills: Record<string, (now: Date) => string[]> = {
+    clock: (now) => [time.format(now), day.format(now)],
+  };
+
+  function update() {
+    if (!wall || !sky) return;
+    const now = new Date();
+    const sun = sunAt(now);
+    const moon = moonAt(now);
+    wall.style.setProperty('--day', clamp((sun.altitude + 4) / 10).toFixed(3));
+    wall.style.setProperty('--dusk', clamp(1 - Math.abs(sun.altitude + 1) / 8).toFixed(3));
+    wall.style.setProperty('--night', clamp((-sun.altitude - 6) / 6).toFixed(3));
+
+    // The window looks south. The whole sky from north through east, south and west fits across it, and the horizon
+    // sits a little above its bottom edge
+    const box = sky.getBBox();
+    const horizon = box.y + box.height - 3;
+    const place = (body: SVGGraphicsElement, { altitude, azimuth }: { altitude: number; azimuth: number }) => {
+      const u = box.x + box.width * (0.5 + azimuth / 360);
+      const v = horizon - (altitude / 60) * (horizon - box.y);
+      body.setAttribute('transform', `translate(${u.toFixed(2)} ${v.toFixed(2)})`);
+      body.setAttribute('visibility', altitude > -1 ? 'visible' : 'hidden');
+    };
+    place(wall.querySelector('.sun')!, sun);
+    const moonBody = wall.querySelector<SVGGElement>('.moon')!;
+    place(moonBody, moon);
+    moonBody.querySelector('path')!.setAttribute('d', moonPath(moon.phase, 1.8));
+
+    for (const note of wall.querySelectorAll<SVGGElement>('[data-fill]')) {
+      const lines = fills[note.dataset.fill!](now);
+      note.querySelectorAll('.line').forEach((line, i) => (line.textContent = lines[i] ?? ''));
+    }
+  }
+
+  update();
+  setInterval(update, 60_000);
+</script>
+
 <style>
   .bench {
     position: relative;
@@ -195,6 +399,129 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
         0 10px 8px light-dark(rgb(42 38 56 / 0.18), color-mix(in oklch, var(--lavender) 12%, transparent))
       )
       drop-shadow(0 36px 32px light-dark(rgb(42 38 56 / 0.2), color-mix(in oklch, var(--lavender) 16%, transparent)));
+  }
+
+  .wall {
+    --wall: light-dark(
+      color-mix(in oklch, var(--lavender) 8%, var(--chrome)),
+      color-mix(in oklch, var(--lavender) 8%, var(--chrome))
+    );
+    --sky-day: light-dark(
+      color-mix(in oklch, var(--blue) 45%, var(--surface)),
+      color-mix(in oklch, var(--blue) 55%, var(--bg))
+    );
+    --sky-dusk: color-mix(in oklch, var(--peach) 85%, var(--pink));
+    --sky-night: light-dark(
+      color-mix(in oklch, var(--lavender) 30%, var(--fg)),
+      color-mix(in oklch, var(--lavender) 10%, var(--bg))
+    );
+    --day: 1;
+    --dusk: 0;
+    --night: 0;
+  }
+
+  .window-frame {
+    fill: none;
+    stroke: var(--wood);
+    stroke-width: 1.5;
+  }
+
+  .sill {
+    fill: color-mix(in oklch, var(--wood), black 15%);
+    stroke: none;
+  }
+
+  .sky {
+    fill: color-mix(in oklch, var(--sky-day) calc(var(--day) * 100%), var(--sky-night));
+  }
+
+  .dusk {
+    opacity: var(--dusk);
+  }
+
+  .glow {
+    stop-color: var(--sky-dusk);
+  }
+
+  .stars {
+    fill: var(--ink);
+    opacity: var(--night);
+  }
+
+  .sun {
+    fill: light-dark(
+      color-mix(in oklch, var(--peach) 20%, var(--surface)),
+      color-mix(in oklch, var(--peach) 30%, var(--fg))
+    );
+  }
+
+  .moon circle {
+    fill: color-mix(in oklch, var(--ink) 12%, transparent);
+  }
+
+  .moon path {
+    fill: var(--ink);
+  }
+
+  .hills {
+    fill: color-mix(
+      in oklch,
+      var(--mat) calc(var(--day) * 100%),
+      color-mix(in oklch, var(--mat) 35%, var(--sky-night))
+    );
+  }
+
+  .board-frame {
+    fill: var(--wood);
+  }
+
+  .cork {
+    fill: light-dark(
+      color-mix(in oklch, var(--peach) 35%, var(--surface)),
+      color-mix(in oklch, var(--peach) 30%, var(--bg))
+    );
+  }
+
+  .note rect {
+    fill: var(--surface);
+    stroke: color-mix(in oklch, var(--fg) 15%, transparent);
+    stroke-width: 0.15;
+  }
+
+  .note text {
+    fill: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 2.2px;
+  }
+
+  .note .heading {
+    fill: var(--muted);
+    font-size: 1.8px;
+  }
+
+  .pin {
+    fill: var(--pink);
+  }
+
+  .wall a {
+    text-decoration: none;
+    pointer-events: visiblePainted;
+  }
+
+  .wall a:hover rect {
+    stroke: var(--pink);
+    stroke-width: 0.3;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .sky,
+    .dusk,
+    .stars,
+    .hills {
+      transition:
+        fill 2s,
+        opacity 2s;
+    }
   }
 
   .seams {
