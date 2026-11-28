@@ -4,7 +4,7 @@ import EntryMeta from './EntryMeta.astro';
 import CodeText from './CodeText.astro';
 import { sharedEntryStyle } from '../lib/shared-entry';
 import '../styles/voxels.css';
-import { TABLE, box, draw, outline, rectangle, type Cuboid, type Drawn } from '../lib/bench';
+import { TABLE, box, draw, mix, outline, project, rectangle, type Cuboid, type Drawn } from '../lib/bench';
 
 interface Props {
   // Only the experiments on the table, newest first
@@ -118,6 +118,31 @@ const onScreen = (y: number, u: number, v: number, w: number, h: number): Drawn[
   u + w - y,
   (u + w) / 2 + v + h + y / 2 - WALL.height,
 ];
+// The left wall stands along the left edge of the table and ends two thirds of the way to the front. Things on it are
+// drawn in side coordinates on a plane at some x: u runs along -y, toward the corner, and v runs down from the top
+const sideEnd = Math.round(((D + 2 * M) * 2) / 3) - M;
+const onSide = (x: number) => `matrix(1 -.5 0 1 ${x} ${x / 2 - WALL.height})`;
+const side = [
+  [
+    'x',
+    outline([
+      [-M, -M, WALL.height],
+      [-M, sideEnd, WALL.height],
+      [-M, sideEnd, bottom],
+      [-M, -M, bottom],
+    ]),
+  ],
+  [
+    'y',
+    outline([
+      [wallX0, sideEnd, WALL.height],
+      [-M, sideEnd, WALL.height],
+      [-M, sideEnd, bottom],
+      [wallX0, sideEnd, bottom],
+    ]),
+  ],
+  ['t', rectangle(wallX0, -M, -M, sideEnd, WALL.height)],
+];
 const sill = slab(wx0 - 1.5, -M, wx1 + 1.5, -M + 2, wz0, 1);
 
 const sky = { u: WINDOW.u, v: WINDOW.v, width: WINDOW.width, height: WINDOW.height };
@@ -195,6 +220,7 @@ const corkFront = -M + BOARD.depth;
 const board = slab(BOARD.u, -M, BOARD.u + BOARD.width, corkFront, zAt(BOARD.v), BOARD.height);
 const NOTE = { width: 24, height: 19, pin: 1.5 };
 const noteSpacing = (BOARD.width - notes.length * NOTE.width) / (notes.length + 1);
+const pinAt = (u: number, v: number, front: number) => slab(u - 0.5, front, u + 0.5, front + 1, zAt(v) + 0.5, 1);
 const notePlaces = notes.map((note, i) => {
   const u = BOARD.u + noteSpacing + i * (NOTE.width + noteSpacing);
   const v = BOARD.v + (BOARD.height - NOTE.height) / 2 + (i % 2 ? 1 : -1);
@@ -204,9 +230,171 @@ const notePlaces = notes.map((note, i) => {
     u + NOTE.width / 2 - NOTE.pin * Math.sin((tilt * Math.PI) / 180),
     v + NOTE.pin * Math.cos((tilt * Math.PI) / 180),
   ];
-  const pin = slab(pu - 0.5, corkFront, pu + 0.5, corkFront + 1, zAt(pv) + 0.5, 1);
-  return { ...note, u, v, tilt, pin };
+  return { ...note, u, v, tilt, pin: pinAt(pu, pv, corkFront) };
 });
+
+// Winter and Christmas. Every build draws all of it hidden, and the script below shows the parts whose data-when names
+// a flag that seasonAt() in src/lib/season.ts sets for the visitor's date
+const noise = (i: number) => {
+  const x = Math.sin(i * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+const glassBottom = sky.v + sky.height;
+const barV = sky.v + sky.height * 0.4;
+const paneU = [0, 1, 2, 3].map((i) => sky.u + (i * sky.width) / 3);
+
+// Snow on the outer sill, piled up in the corners of each pane
+const drift = [0, 1, 2]
+  .map((i) => {
+    const [u0, u1] = [paneU[i], paneU[i + 1]];
+    return `M${u0} ${glassBottom}V${glassBottom - 2}Q${u0 + 3} ${glassBottom - 1} ${(u0 + u1) / 2} ${glassBottom - 1.1}T${u1} ${glassBottom - 1.7}V${glassBottom}Z`;
+  })
+  .join('');
+
+// Frost grows from the corners of each pane in steps of half a voxel, more from the bottom than from the top
+const FROST = { step: 0.5, bottom: 6, top: 3 };
+let frost = '';
+for (let i = 0; i < 3; i++)
+  for (const [v0, v1] of [
+    [sky.v, barV],
+    [barV, glassBottom],
+  ])
+    for (const [u, v, right, down, rows] of [
+      [paneU[i], v1, false, false, FROST.bottom],
+      [paneU[i + 1], v1, true, false, FROST.bottom],
+      [paneU[i], v0, false, true, FROST.top],
+      [paneU[i + 1], v0, true, true, FROST.top],
+    ] as const)
+      for (let row = 0; row < rows; row++) {
+        const w = (rows - row) * FROST.step;
+        frost += `M${right ? u - w : u} ${down ? v + row * FROST.step : v - (row + 1) * FROST.step}h${w}v${FROST.step}h${-w}Z`;
+      }
+
+// Each flake falls the height of the window and starts over. --fall is how far down it is when the animation is off
+const flakes = Array.from({ length: 40 }, (_, i) => ({
+  u: sky.u + noise(i) * sky.width,
+  r: 0.15 + noise(i + 100) * 0.2,
+  style: `--fall: ${noise(i + 200).toFixed(3)}; --seconds: ${(7 + noise(i + 300) * 6).toFixed(1)}s`,
+}));
+
+// Fireworks in the side panes, so the star doesn't hide them
+const bursts = [
+  { u: sky.u + 6, v: sky.v + 5, color: 'var(--pink)', delay: 0 },
+  { u: sky.u + sky.width - 5, v: sky.v + 4, color: 'var(--mint)', delay: 0.8 },
+  { u: sky.u + 9, v: sky.v + 11, color: 'var(--peach)', delay: 1.6 },
+  { u: sky.u + sky.width - 8, v: sky.v + 12, color: 'var(--lavender)', delay: 2.3 },
+].map(({ u, v, color, delay }) => ({
+  rays: Array.from({ length: 10 }, (_, i) => {
+    const a = (i * Math.PI) / 5;
+    return `M${u + Math.sin(a) * 0.8} ${v - Math.cos(a) * 0.8}L${u + Math.sin(a) * 2.6} ${v - Math.cos(a) * 2.6}`;
+  }).join(''),
+  style: `--c: ${color}; animation-delay: ${delay}s`,
+}));
+
+// A brass star with eight points hangs in the middle pane, in front of the glass. Each point is folded along its middle,
+// so one half catches the light, and pin holes along the fold let the bulb inside shine through
+const STAR = { u: sky.u + sky.width / 2, v: sky.v + 6.5, outer: 4.4, inner: 1.9 };
+const starAt = (degrees: number, r: number) =>
+  `${(STAR.u + r * Math.sin((degrees * Math.PI) / 180)).toFixed(2)} ${(STAR.v - r * Math.cos((degrees * Math.PI) / 180)).toFixed(2)}`;
+const starPoints = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => 22.5 + 45 * k);
+const star = {
+  light: starPoints.map((a) => `M${starAt(0, 0)}L${starAt(a - 22.5, STAR.inner)}L${starAt(a, STAR.outer)}Z`).join(''),
+  dark: starPoints.map((a) => `M${starAt(0, 0)}L${starAt(a, STAR.outer)}L${starAt(a + 22.5, STAR.inner)}Z`).join(''),
+  holes: starPoints.flatMap((a) =>
+    [0.35, 0.55, 0.75].flatMap((t) => [starAt(a - 6, STAR.outer * t), starAt(a + 6, STAR.outer * t)]),
+  ),
+};
+
+// Four purple Advent candles in a row on the sill. The markup has a copy of each candle for each week it can have burned
+const sillTop = wz0;
+const CANDLES = { x: 14, y: -M, height: 5 };
+const holder = draw({
+  parts: [box([CANDLES.x - 1, CANDLES.y - 1, sillTop], [9, 2, 1], mix('var(--wood)', 'var(--fg)', 80))],
+}).markup;
+const candles = [0, 1, 2, 3].map((i) => {
+  const x = CANDLES.x + 2 * i;
+  return [0, 1, 2, 3].map((burned) => {
+    const top = sillTop + 1 + CANDLES.height - burned;
+    const [sx, sy] = project(x + 0.5, CANDLES.y + 0.5, top);
+    return {
+      burned,
+      markup: draw({
+        parts: [
+          box(
+            [x, CANDLES.y, sillTop + 1],
+            [1, 1, CANDLES.height - burned],
+            mix('var(--lavender)', 'var(--surface)', 70),
+          ),
+        ],
+      }).markup,
+      flame: `M${sx} ${sy - 1.7}Q${sx + 0.55} ${sy - 0.7} ${sx} ${sy - 0.3}Q${sx - 0.55} ${sy - 0.7} ${sx} ${sy - 1.7}Z`,
+      wick: `M${sx} ${sy}v-0.4`,
+      glow: [sx, sy - 0.9],
+    };
+  });
+});
+
+// A small tree in a pot at the right end of the sill, reaching back into the window
+const green = mix('var(--mint)', 'var(--bg)', 80);
+const TREE = { x: 37, y: -M - 2, z: sillTop };
+const tree = draw({
+  parts: [
+    box([TREE.x + 1, TREE.y + 1, TREE.z], [3, 3, 2], mix('var(--pink)', 'var(--peach)', 70)),
+    box([TREE.x, TREE.y, TREE.z + 2], [5, 5, 2], green),
+    box([TREE.x + 1, TREE.y + 1, TREE.z + 4], [3, 3, 2], green),
+    box([TREE.x + 2, TREE.y + 2, TREE.z + 6], [1, 1, 2], green),
+    box([TREE.x + 1, TREE.y + 4, TREE.z + 2], [1, 1, 1], 'var(--pink)'),
+    box([TREE.x + 4, TREE.y + 1, TREE.z + 3], [1, 1, 1], 'var(--peach)'),
+    box([TREE.x + 3, TREE.y + 4, TREE.z + 3], [1, 1, 1], 'var(--lavender)'),
+    box([TREE.x + 3, TREE.y + 1, TREE.z + 5], [1, 1, 1], 'var(--pink)'),
+    box([TREE.x + 1, TREE.y + 3, TREE.z + 4], [1, 1, 1], 'var(--peach)'),
+    box([TREE.x + 2, TREE.y + 2, TREE.z + 8], [1, 1, 1], 'var(--peach)'),
+  ],
+}).markup;
+
+// An advent calendar hangs on the left wall, near the corner, with the doors in a fixed muddle. The script opens them day by day
+const CALENDAR = { u: -26, v: 6, width: 16, height: 26 };
+const DOOR = { width: 3, height: 1.9, gap: 0.5, top: 11.5 };
+const DOOR_ORDER = [17, 3, 22, 9, 14, 1, 20, 6, 11, 24, 4, 15, 8, 19, 2, 13, 23, 7, 16, 10, 21, 5, 12, 18];
+const doorLeft = CALENDAR.u + (CALENDAR.width - 4 * DOOR.width - 3 * DOOR.gap) / 2;
+const doors = DOOR_ORDER.map((day, i) => ({
+  day,
+  u: doorLeft + (i % 4) * (DOOR.width + DOOR.gap),
+  v: CALENDAR.v + DOOR.top + Math.floor(i / 4) * (DOOR.height + DOOR.gap),
+}));
+const calendarPin = (() => {
+  const [u, v] = [CALENDAR.u + CALENDAR.width / 2, CALENDAR.v + 0.8];
+  return slab(-M, -u - 0.5, -M + 1, -u + 0.5, zAt(v) + 0.5, 1);
+})();
+
+// A gingerbread heart pinned between the two notes
+const HEART = { u: notePlaces[0].u + NOTE.width + noteSpacing / 2, v: BOARD.v + 12, size: 5 };
+const heartPath = (size: number) => {
+  const [u, v, s] = [HEART.u - size / 2, HEART.v + (HEART.size - size) / 2, size / 4];
+  return `M${u + 2 * s} ${v + 4 * s}C${u + 2 * s} ${v + 3.3 * s} ${u} ${v + 2.5 * s} ${u} ${v + s}C${u} ${v - 0.3 * s} ${u + 2 * s} ${v - 0.3 * s} ${u + 2 * s} ${v + s}C${u + 2 * s} ${v - 0.3 * s} ${u + 4 * s} ${v - 0.3 * s} ${u + 4 * s} ${v + s}C${u + 4 * s} ${v + 2.5 * s} ${u + 2 * s} ${v + 3.3 * s} ${u + 2 * s} ${v + 4 * s}Z`;
+};
+const heartPin = pinAt(HEART.u, HEART.v + 0.8, corkFront);
+
+// A string of lights in three swags along the top of the board, with a bulb hanging under every few voxels of wire
+const LIGHTS = { v: BOARD.v + 0.6, sag: 2.2, swags: 3, bulbs: 6 };
+const LIGHT_COLORS = ['var(--pink)', 'var(--mint)', 'var(--peach)', 'var(--lavender)'];
+const swag = (BOARD.width - 2) / LIGHTS.swags;
+let wire = '';
+const bulbs: { u: number; v: number; style: string }[] = [];
+for (let s = 0; s < LIGHTS.swags; s++) {
+  const [a, b] = [BOARD.u + 1 + s * swag, BOARD.u + 1 + (s + 1) * swag];
+  const [mid, low] = [(a + b) / 2, LIGHTS.v + 2 * LIGHTS.sag];
+  wire += `M${a} ${LIGHTS.v}Q${mid} ${low} ${b} ${LIGHTS.v}`;
+  for (let i = 1; i < LIGHTS.bulbs; i++) {
+    const t = i / LIGHTS.bulbs;
+    const n = bulbs.length;
+    bulbs.push({
+      u: (1 - t) ** 2 * a + 2 * (1 - t) * t * mid + t ** 2 * b,
+      v: (1 - t) ** 2 * LIGHTS.v + 2 * (1 - t) * t * low + t ** 2 * LIGHTS.v + 0.8,
+      style: `--c: ${LIGHT_COLORS[n % LIGHT_COLORS.length]}; animation-delay: ${(-noise(n + 400) * 3).toFixed(2)}s`,
+    });
+  }
+}
 
 const table = slab(-M, -M, W + M, D + M, -T, WOOD.thickness);
 const mat = slab(0, 0, W, D, 0, T);
@@ -286,6 +474,10 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
         <stop offset="0" class="glow" />
         <stop offset="0.7" class="glow" stop-opacity="0" />
       </linearGradient>
+      <radialGradient id="wall-star-glow">
+        <stop offset="0" class="warm" />
+        <stop offset="1" class="warm" stop-opacity="0" />
+      </radialGradient>
       <g clip-path="url(#wall-sky)">
         <rect class="sky" x={sky.u} y={sky.v} width={sky.width} height={sky.height} />
         <rect class="dusk" x={sky.u} y={sky.v} width={sky.width} height={sky.height} fill="url(#wall-glow)" />
@@ -299,13 +491,42 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
           <circle r="1.8" />
           <path d="" />
         </g>
+        <g class="fireworks" data-when="nyttår" display="none">
+          {bursts.map(({ rays, style }) => (
+            <path d={rays} style={style} />
+          ))}
+        </g>
         <path class="hills" d={hills} />
+        <path class="snowy hills" d={hills} data-when="vinter" display="none" />
+        <g class="flakes" data-when="snø" display="none" style={`--drop: ${sky.height + 2}px`}>
+          {flakes.map(({ u, r, style }) => (
+            <circle cx={u} cy={sky.v - 1} r={r} style={style} />
+          ))}
+        </g>
+        <path class="drift" d={drift} data-when="vinter" display="none" />
+        <path class="frost" d={frost} data-when="vinter" display="none" />
       </g>
       <path class="window-frame" d={bars} />
       <rect class="hit" data-card="window" x={sky.u} y={sky.v} width={sky.width} height={sky.height} />
     </g>
+    <g class="star" transform={onPlane(glass + 1)} data-when="jul" display="none">
+      <circle class="halo" cx={STAR.u} cy={STAR.v} r={STAR.outer * 1.8} fill="url(#wall-star-glow)" />
+      <path class="cable" d={`M${STAR.u} ${STAR.v - STAR.inner}V${sky.v - 2}`} />
+      <path class="light" d={star.light} />
+      <path class="dark" d={star.dark} />
+      <g class="holes">
+        {star.holes.map((at) => {
+          const [u, v] = at.split(' ');
+          return <circle cx={u} cy={v} r="0.13" />;
+        })}
+      </g>
+      <rect class="socket" x={STAR.u - 0.45} y={STAR.v - STAR.inner - 0.6} width="0.9" height="1.1" />
+    </g>
     {wall.map(([face, d]) => (
       <path class={face} style="--c: var(--wall)" fill-rule="evenodd" d={d} />
+    ))}
+    {side.map(([face, d]) => (
+      <path class={face} style="--c: var(--wall)" d={d} />
     ))}
     {[...sill, ...board].map(([face, d]) => (
       <path class={face} style="--c: var(--wood)" d={d} />
@@ -317,6 +538,53 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
       <path class="minute" d={`M${CLOCK.u} ${CLOCK.v}v-3.8`} />
       <circle cx={CLOCK.u} cy={CLOCK.v} r="0.4" />
     </g>
+    <g data-when="kalender" display="none">
+      <g class="note calendar" transform={onSide(-M)} data-fill="advent">
+        <rect
+          class="shadow"
+          x={CALENDAR.u + 0.4}
+          y={CALENDAR.v + 0.6}
+          width={CALENDAR.width}
+          height={CALENDAR.height}
+        />
+        <rect class="paper" x={CALENDAR.u} y={CALENDAR.v} width={CALENDAR.width} height={CALENDAR.height} />
+        <text x={CALENDAR.u + 1.5} y={CALENDAR.v + 4.5} class="heading">
+          Julekalender
+        </text>
+        {[0, 1].map((i) => (
+          <text x={CALENDAR.u + 1.5} y={CALENDAR.v + 7.5 + 2.8 * i} class="line" />
+        ))}
+        {doors.map(({ day, u, v }) => (
+          <g class="door" data-day={day}>
+            <rect x={u} y={v} width={DOOR.width} height={DOOR.height} />
+            <text x={u + DOOR.width / 2} y={v + DOOR.height / 2 + 0.4}>
+              {day}
+            </text>
+          </g>
+        ))}
+      </g>
+      {calendarPin.map(([face, d]) => (
+        <path class={face} style="--c: var(--pink)" d={d} />
+      ))}
+    </g>
+    <g data-when="advent" display="none">
+      <g set:html={holder} />
+      {candles.map((variants) => (
+        <g class="candle">
+          {variants.map(({ burned, markup, flame, wick, glow: [gx, gy] }) => (
+            <g data-burned={burned} display="none">
+              <g set:html={markup} />
+              <path class="wick" d={wick} />
+              <g class="flame">
+                <circle cx={gx} cy={gy} r="1.8" fill="url(#wall-star-glow)" />
+                <path d={flame} />
+              </g>
+            </g>
+          ))}
+        </g>
+      ))}
+    </g>
+    <g data-when="jul" display="none" set:html={tree} />
     <circle
       class="hit"
       data-card="clock"
@@ -356,12 +624,31 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
           note
         );
       })}
+      <g class="heart" data-when="jul" display="none">
+        <path d={heartPath(HEART.size)} />
+        <path class="icing" d={heartPath(HEART.size * 0.72)} />
+      </g>
     </g>
     {notePlaces
       .flatMap(({ pin }) => pin)
       .map(([face, d]) => (
         <path class={face} style="--c: var(--pink)" d={d} />
       ))}
+    <g data-when="jul" display="none">
+      {heartPin.map(([face, d]) => (
+        <path class={face} style="--c: var(--pink)" d={d} />
+      ))}
+    </g>
+    <g class="lights" transform={onPlane(corkFront + 0.5)} data-when="jul" display="none">
+      <path class="wire" d={wire} />
+      {bulbs.map(({ u, v, style }) => (
+        <g style={style}>
+          <circle class="halo" cx={u} cy={v + 0.3} r="1.4" />
+          <rect class="cap" x={u - 0.3} y={v - 0.9} width="0.6" height="0.5" />
+          <circle class="bulb" cx={u} cy={v} r="0.55" />
+        </g>
+      ))}
+    </g>
   </svg>
   {/* Only for the mouse, like the wall itself. The script fills them in */}
   <div
@@ -445,6 +732,7 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
 <script>
   import { moonAt, moonPath, sunAt, sunTimes } from '../lib/sky';
   import { mealAt } from '../experiments/hobbitmaltid/meals';
+  import { seasonAt } from '../lib/season';
 
   const wall = document.querySelector<SVGSVGElement>('.bench .wall');
   const sky = wall?.querySelector<SVGRectElement>('.sky');
@@ -500,11 +788,27 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
       const { now: meal, next, minutesLeft } = mealAt(now.getHours() * 60 + now.getMinutes());
       return [meal, next, `om ${duration(minutesLeft)}`];
     },
+    advent: (now) => {
+      const { daysLeft } = seasonAt(now);
+      return daysLeft > 1
+        ? [`${daysLeft} dager`, 'til jul']
+        : daysLeft === 1
+          ? ['1 dag', 'til jul']
+          : daysLeft === 0
+            ? ['Julaften!']
+            : ['God jul!'];
+    },
   };
+
+  // ?dato=2026-12-24T18:00 shows the wall at another time, to try out the seasons
+  const dato = new URLSearchParams(location.search).get('dato') ?? '';
+  // A date without a time parses as midnight UTC, which is the day before west of Greenwich, so give it noon local time
+  const forced = new Date(dato.includes('T') ? dato : `${dato}T12:00`);
+  const clockTime = () => (isNaN(forced.valueOf()) ? new Date() : forced);
 
   function update() {
     if (!wall || !sky) return;
-    const now = new Date();
+    const now = clockTime();
     const sun = sunAt(now);
     const moon = moonAt(now);
     wall.style.setProperty('--day', clamp((sun.altitude + 4) / 10).toFixed(3));
@@ -545,6 +849,21 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
     for (const note of wall.querySelectorAll<SVGGElement>('[data-fill]')) {
       const lines = fills[note.dataset.fill!](now);
       note.querySelectorAll('.line').forEach((line, i) => (line.textContent = lines[i] ?? ''));
+    }
+
+    const season = seasonAt(now);
+    for (const part of wall.querySelectorAll<SVGElement>('[data-when]'))
+      part.setAttribute('display', season.active.has(part.dataset.when!) ? 'inline' : 'none');
+    wall.querySelectorAll('.candle').forEach((candle, i) => {
+      const burned = season.candles[i];
+      candle.classList.toggle('lit', burned >= 0);
+      for (const variant of candle.querySelectorAll<SVGGElement>('[data-burned]'))
+        variant.setAttribute('display', Number(variant.dataset.burned) === Math.max(0, burned) ? 'inline' : 'none');
+    });
+    for (const door of wall.querySelectorAll<SVGGElement>('.door')) {
+      const day = Number(door.dataset.day);
+      door.classList.toggle('open', day <= season.doors);
+      door.classList.toggle('today', day === season.doors && season.daysLeft >= 0);
     }
   }
 
@@ -587,6 +906,12 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
     --day: 1;
     --dusk: 0;
     --night: 0;
+    /* Snow and brass for the winter, see the part drawn with data-when */
+    --snow: color-mix(in oklch, var(--ink) calc(100% - var(--night) * 40%), var(--sky-night));
+    --brass: light-dark(
+      oklch(from color-mix(in oklch, var(--peach) 70%, var(--mint)) calc(l + 0.22) calc(c * 1.3) h),
+      color-mix(in oklch, var(--peach) 70%, var(--mint))
+    );
   }
 
   .window-frame {
@@ -691,6 +1016,143 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
     font-size: 1.8px;
   }
 
+  .snowy.hills {
+    fill: color-mix(in oklch, var(--snow) 85%, var(--blue));
+  }
+
+  .drift,
+  .flakes {
+    fill: var(--snow);
+  }
+
+  .flakes circle {
+    translate: 0 calc(var(--fall) * var(--drop));
+  }
+
+  .frost {
+    fill: var(--ink);
+    opacity: calc(0.5 - var(--day) * 0.25);
+  }
+
+  .fireworks path {
+    fill: none;
+    stroke: var(--c);
+    stroke-width: 0.3;
+    stroke-linecap: round;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .warm {
+    stop-color: color-mix(in oklch, var(--peach) 70%, var(--surface));
+  }
+
+  .halo {
+    opacity: calc(0.25 + var(--night) * 0.6);
+  }
+
+  .star .light {
+    fill: var(--brass);
+  }
+
+  .star .dark {
+    fill: color-mix(in oklch, var(--brass), black 28%);
+  }
+
+  .star .holes {
+    fill: color-mix(in oklch, var(--brass) 30%, white);
+    opacity: calc(0.5 + var(--night) * 0.5);
+  }
+
+  .star :is(.cable, .socket) {
+    fill: var(--ink);
+    stroke: var(--ink);
+    stroke-width: 0.25;
+  }
+
+  .candle .wick {
+    stroke: var(--fg);
+    stroke-width: 0.12;
+  }
+
+  .candle:not(.lit) .flame {
+    display: none;
+  }
+
+  .flame path {
+    fill: color-mix(in oklch, var(--peach) 60%, var(--surface));
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
+  .flame circle {
+    opacity: calc(0.3 + var(--night) * 0.6);
+  }
+
+  .calendar .paper {
+    fill: color-mix(in oklch, var(--pink) 18%, var(--surface));
+  }
+
+  .door rect {
+    fill: var(--surface);
+    stroke: color-mix(in oklch, var(--pink) 50%, transparent);
+    stroke-width: 0.12;
+  }
+
+  .note .door text {
+    fill: var(--muted);
+    font-size: 1.1px;
+    text-anchor: middle;
+  }
+
+  .door.open rect {
+    fill: color-mix(in oklch, var(--peach) 35%, var(--chrome));
+  }
+
+  .note .door.open text {
+    fill: var(--fg);
+    font-weight: 700;
+  }
+
+  .door.today rect {
+    stroke: var(--pink);
+    stroke-width: 0.3;
+  }
+
+  .heart path {
+    fill: light-dark(
+      color-mix(in oklch, var(--peach) 85%, var(--fg)),
+      color-mix(in oklch, var(--peach) 60%, var(--bg))
+    );
+  }
+
+  .heart .icing {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 0.25;
+    stroke-dasharray: 0.5 0.35;
+    stroke-linecap: round;
+  }
+
+  .lights .wire {
+    fill: none;
+    stroke: color-mix(in oklch, var(--fg) 60%, var(--mint));
+    stroke-width: 0.2;
+  }
+
+  .lights .cap {
+    fill: var(--muted);
+  }
+
+  .lights .bulb {
+    fill: var(--c);
+  }
+
+  .lights .halo {
+    fill: var(--c);
+    opacity: calc(0.1 + var(--night) * 0.35);
+  }
+
   .wall a {
     text-decoration: none;
     pointer-events: visiblePainted;
@@ -709,6 +1171,66 @@ const card = ([sx0, sy0, sx1, sy1]: Drawn['screen'], onTable = true) => {
       transition:
         fill 2s,
         opacity 2s;
+    }
+
+    .flakes circle {
+      animation: fall var(--seconds) linear calc(var(--fall) * var(--seconds) * -1) infinite;
+    }
+
+    .fireworks path {
+      animation: burst 2.6s ease-out infinite backwards;
+    }
+
+    .flame path {
+      animation: flicker 1.3s ease-in-out infinite alternate;
+    }
+
+    .lights g {
+      animation: twinkle 3s ease-in-out infinite;
+    }
+  }
+
+  @keyframes fall {
+    from {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0.8px calc(var(--drop) / 2);
+    }
+    to {
+      translate: 0 var(--drop);
+    }
+  }
+
+  @keyframes burst {
+    from {
+      scale: 0.2;
+      opacity: 1;
+    }
+    70% {
+      opacity: 0.8;
+    }
+    to {
+      scale: 1.2;
+      opacity: 0;
+    }
+  }
+
+  @keyframes flicker {
+    from {
+      scale: 1 1;
+    }
+    50% {
+      scale: 0.85 1.1;
+    }
+    to {
+      scale: 1.05 0.9;
+    }
+  }
+
+  @keyframes twinkle {
+    50% {
+      opacity: 0.45;
     }
   }
 
