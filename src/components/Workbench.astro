@@ -4,7 +4,7 @@ import EntryMeta from './EntryMeta.astro';
 import CodeText from './CodeText.astro';
 import { sharedEntryStyle } from '../lib/shared-entry';
 import '../styles/voxels.css';
-import { TABLE, outline, rectangle, type Drawn } from '../lib/bench';
+import { TABLE, box, draw, outline, rectangle, type Cuboid, type Drawn } from '../lib/bench';
 
 interface Props {
   // Only the experiments on the table, newest first
@@ -133,14 +133,42 @@ const stars = [
 ].map(([x, y]) => [sky.u + x * sky.width, sky.v + y * (horizon - sky.v)]);
 const hills = `M${sky.u} ${horizon + 1}Q${sky.u + 8} ${horizon - 2} ${sky.u + 16} ${horizon}T${sky.u + sky.width} ${horizon - 1}V${sky.v + sky.height}H${sky.u}Z`;
 
+// A round wall clock of voxels between the window and the board: a wooden rim that stands out from a recessed face.
+// The script below turns the hands
+const CLOCK = { u: 56, v: 16, radius: 6.5, rim: 1 };
+const clockFace = -M + 1;
+const disc = (radius: number, y0: number, y1: number, color: string) => {
+  const parts: Cuboid[] = [];
+  for (let z = -Math.ceil(radius); z < Math.ceil(radius); z++) {
+    const half = Math.round(Math.sqrt(Math.max(0, radius ** 2 - (z + 0.5) ** 2)));
+    if (half > 0) parts.push(box([CLOCK.u - half, y0, zAt(CLOCK.v) + z], [2 * half, y1 - y0, 1], color));
+  }
+  return parts;
+};
+const clock = draw({
+  parts: [
+    ...disc(CLOCK.radius, -M, clockFace, 'var(--wood)'),
+    ...disc(CLOCK.radius - CLOCK.rim, -M, clockFace, 'var(--surface)'),
+    ...disc(CLOCK.radius, clockFace, clockFace + 1, 'var(--wood)'),
+    ...disc(CLOCK.radius - CLOCK.rim, clockFace, clockFace + 1, 'none'),
+  ],
+}).markup;
+const ticks = [0, 1, 2, 3]
+  .map((i) => {
+    const [dx, dy] = [Math.sin((i * Math.PI) / 2), -Math.cos((i * Math.PI) / 2)];
+    const r = CLOCK.radius - CLOCK.rim - 1.2;
+    return `M${CLOCK.u + dx * r} ${CLOCK.v + dy * r}l${dx * 0.6} ${dy * 0.6}`;
+  })
+  .join('');
+
 // The notes on the pinboard, left to right. The script below fills the text of a note with a fill name
 interface Note {
   heading: string;
   lines?: string[];
-  fill?: 'clock';
+  fill?: 'meal';
   href?: string;
 }
-const NOTE_LINE = 13;
+const NOTE_LINE = 14;
 const wrap = (text: string) => {
   const lines = [''];
   for (const word of text.split(' '))
@@ -149,14 +177,14 @@ const wrap = (text: string) => {
   return lines;
 };
 const notes: Note[] = [
-  { heading: 'Klokka', fill: 'clock' },
+  { heading: 'Måltid', fill: 'meal', href: '/hobbitmaltid/' },
   { heading: 'Nyeste', lines: wrap(newest.data.title), href: `/${newest.id}/` },
 ];
 // The board stands out from the wall, and the notes lie flat on its front
-const BOARD = { u: 60, v: 5, width: 62, height: 24, frame: 1.2, depth: 1.5 };
+const BOARD = { u: 66, v: 5, width: 60, height: 26, frame: 1.2, depth: 1.5 };
 const corkFront = -M + BOARD.depth;
 const board = slab(BOARD.u, -M, BOARD.u + BOARD.width, corkFront, zAt(BOARD.v), BOARD.height);
-const NOTE = { width: 20, height: 16, pin: 1.5 };
+const NOTE = { width: 24, height: 19, pin: 1.5 };
 const noteSpacing = (BOARD.width - notes.length * NOTE.width) / (notes.length + 1);
 const notePlaces = notes.map((note, i) => {
   const u = BOARD.u + noteSpacing + i * (NOTE.width + noteSpacing);
@@ -271,6 +299,13 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     {[...sill, ...board].map(([face, d]) => (
       <path class={face} style="--c: var(--wood)" d={d} />
     ))}
+    <g set:html={clock} />
+    <g class="clock" transform={onPlane(clockFace)}>
+      <path class="ticks" d={ticks} />
+      <path class="hour" d={`M${CLOCK.u} ${CLOCK.v}v-2.6`} />
+      <path class="minute" d={`M${CLOCK.u} ${CLOCK.v}v-3.8`} />
+      <circle cx={CLOCK.u} cy={CLOCK.v} r="0.4" />
+    </g>
     <g transform={onPlane(corkFront)}>
       <rect
         class="cork"
@@ -287,8 +322,8 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
             <text x={u + 2} y={v + 4.5} class="heading">
               {heading}
             </text>
-            {[0, 1].map((i) => (
-              <text x={u + 2} y={v + 8.5 + 3.2 * i} class="line">
+            {[0, 1, 2].map((i) => (
+              <text x={u + 2} y={v + 8.5 + 3.2 * i} class:list={['line', { later: i > 0 }]}>
                 {lines[i]}
               </text>
             ))}
@@ -372,17 +407,21 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
 
 <script>
   import { moonAt, moonPath, sunAt } from '../lib/sky';
+  import { mealAt } from '../experiments/hobbitmaltid/meals';
 
   const wall = document.querySelector<SVGSVGElement>('.bench .wall');
   const sky = wall?.querySelector<SVGRectElement>('.sky');
 
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
-  const time = new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit' });
-  const day = new Intl.DateTimeFormat('nb-NO', { weekday: 'short', day: 'numeric', month: 'short' });
+  const duration = (minutes: number) =>
+    minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} t ${minutes % 60 ? `${minutes % 60} min` : ''}`;
 
   // The text for each note with a fill, from top to bottom
   const fills: Record<string, (now: Date) => string[]> = {
-    clock: (now) => [time.format(now), day.format(now)],
+    meal: (now) => {
+      const { now: meal, next, minutesLeft } = mealAt(now.getHours() * 60 + now.getMinutes());
+      return [meal, next, `om ${duration(minutesLeft)}`];
+    },
   };
 
   function update() {
@@ -409,6 +448,12 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     place(moonBody, moon);
     moonBody.querySelector('path')!.setAttribute('d', moonPath(moon.phase, 1.8));
 
+    const [hours, minutes] = [now.getHours(), now.getMinutes()];
+    const clock = wall.querySelector<SVGGElement>('.clock')!;
+    const [cx, cy] = [clock.querySelector('circle')!.cx.baseVal.value, clock.querySelector('circle')!.cy.baseVal.value];
+    clock.querySelector('.hour')!.setAttribute('transform', `rotate(${(hours % 12) * 30 + minutes / 2} ${cx} ${cy})`);
+    clock.querySelector('.minute')!.setAttribute('transform', `rotate(${minutes * 6} ${cx} ${cy})`);
+
     for (const note of wall.querySelectorAll<SVGGElement>('[data-fill]')) {
       const lines = fills[note.dataset.fill!](now);
       note.querySelectorAll('.line').forEach((line, i) => (line.textContent = lines[i] ?? ''));
@@ -416,7 +461,8 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
   }
 
   update();
-  setInterval(update, 60_000);
+  // Often enough that the minute hand moves on the minute
+  setInterval(update, 5_000);
 </script>
 
 <style>
@@ -508,6 +554,29 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     );
   }
 
+  .clock :is(.ticks, .hour, .minute) {
+    fill: none;
+    stroke: var(--fg);
+    stroke-linecap: round;
+  }
+
+  .clock .ticks {
+    stroke-width: 0.35;
+    opacity: 0.5;
+  }
+
+  .clock .hour {
+    stroke-width: 0.6;
+  }
+
+  .clock .minute {
+    stroke-width: 0.4;
+  }
+
+  .clock circle {
+    fill: var(--pink);
+  }
+
   .note .shadow {
     fill: light-dark(rgb(42 38 56 / 0.25), rgb(0 0 0 / 0.5));
   }
@@ -522,6 +591,11 @@ const card = ({ screen: [sx0, sy0, sx1, sy1] }: Drawn) => {
     fill: var(--fg);
     font-family: var(--font-mono);
     font-size: 2.2px;
+  }
+
+  /* The meal note's last lines are the next meal */
+  [data-fill='meal'] .later {
+    fill: var(--muted);
   }
 
   .note .heading {
