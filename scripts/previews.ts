@@ -53,6 +53,7 @@ const prepare: Record<string, (page: Page, demo: Locator) => Promise<ShotTarget>
     await page.waitForTimeout(1500);
     return demo.locator('.stage');
   },
+  tengwar: async (_, demo) => demo.locator('.output'),
 };
 
 // playwright-core downloads no browser, so this uses the installed Chrome
