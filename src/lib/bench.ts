@@ -73,7 +73,7 @@ export const crate = (): BenchObject => {
 
 const aboveTable = (z: number) => Math.max(0, z);
 
-const project = (x: number, y: number, z: number) => [x - y, (x + y) / 2 - z] as const;
+export const project = (x: number, y: number, z: number) => [x - y, (x + y) / 2 - z] as const;
 
 // SVG path data through world points, closed into a shape unless it's a line
 export const outline = (points: Vec3[]) =>
