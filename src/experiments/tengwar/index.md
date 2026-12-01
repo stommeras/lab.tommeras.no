@@ -4,7 +4,7 @@ date: 2026-11-28T15:00:00
 status: ferdig
 language: TypeScript
 tags: [Typografi]
-summary: Skriv norsk og se det skrevet med tengwar, et av alfabetene Tolkien laget. Hvert tegn er en SVG-path jeg har tegnet selv.
+summary: Skriv norsk og se det skrevet med tengwar, et av alfabetene Tolkien laget. Hvert tegn er en SVG-path tegnet av Claude.
 ---
 
 Tengwar er ikke et alfabet for ett språk. Tolkien laget et system, og hvert språk får sin egen mode som sier hvilke tegn som betyr hvilke lyder. Det finnes ingen offisiell mode for norsk, så jeg har satt sammen en av den vanlige "general use"-varianten.
@@ -26,4 +26,4 @@ Resten er mine egne valg, for det finnes ingen etablert mode for norsk:
 
 Ellers er norsken skrevet som den staves, ikke som den uttales, så `hva` får både h og v. Tall og andre tegn står som de er.
 
-Det finnes flere fonter med tengwar, men lisensene er uklare, så jeg tegnet tegnene selv. Det gikk fortere enn jeg trodde, fordi de vanligste tegnene er bygd av samme to deler: en stav og en eller to buer. Staven går ned under linjen, opp over den eller er kort, buen sitter til høyre eller venstre, og den er åpen eller lukket. Koden lager de 16 tegnene jeg trenger fra den tabellen. Bare rómen, l, s og h er tegnet for hånd, og formene sjekket jeg mot en tabell på Wikimedia Commons.
+Det finnes flere fonter med tengwar, men lisensene er uklare, så Claude tegnet tegnene. Det gikk fort, fordi de vanligste tegnene er bygd av samme to deler: en stav og en eller to buer. Staven går ned under linjen, opp over den eller er kort, buen sitter til høyre eller venstre, og den er åpen eller lukket. Koden lager de 16 tegnene jeg trenger fra den tabellen. Rómen, l, s og h fikk egne paths, og Claude sjekket formene mot en tabell på Wikimedia Commons.
