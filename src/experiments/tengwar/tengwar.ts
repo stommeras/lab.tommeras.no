@@ -268,6 +268,8 @@ export function tehtaShape(tehta: Tehta, x: number): Pick<Shape, 'd' | 'dots'> {
 
 const GAP = 2.2;
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// One path per subpath, because a dash pattern restarts at every subpath and the demo draws strokes with a dash
+const paths = (d: string) => d.split(/(?=M)/).map((part) => `<path d="${part}"/>`).join('');
 const circles = (dots: Point[]) => dots.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y}" r="0.8"/>`).join('');
 
 // One word as an inline SVG. Tehtar get their own class so CSS can color them
@@ -281,11 +283,11 @@ export function svg(word: Word): string {
       continue;
     }
     const glyph = shape(sign.glyph);
-    body += `<g transform="translate(${x.toFixed(1)} 0)"><path d="${glyph.d}"/>${circles(glyph.dots)}`;
+    body += `<g transform="translate(${x.toFixed(1)} 0)">${paths(glyph.d)}${circles(glyph.dots)}`;
     if (sign.bar) body += `<path d="M0,13 L${glyph.width},13"/>`;
     if (sign.tehta) {
       const tehta = tehtaShape(sign.tehta, glyph.center);
-      body += `<g class="tehta"><path d="${tehta.d}"/>${circles(tehta.dots)}</g>`;
+      body += `<g class="tehta">${paths(tehta.d)}${circles(tehta.dots)}</g>`;
     }
     body += '</g>';
     x += glyph.width + GAP;

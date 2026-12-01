@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test';
-import { svg, transliterate, type Sign } from './tengwar';
+import { svg, transliterate, type Sign, type Word } from './tengwar';
 
 // One sign as text: the glyph, then +tehta and = for a bar
 const show = (sign: Sign) =>
@@ -56,6 +56,13 @@ test('accents, case, punctuation and line breaks', () => {
 
 test('text the mode does not cover is escaped in the SVG', () => {
   expect(svg([{ latin: '<' }])).toContain('&#60;');
+});
+
+// The demo draws each path with a dash, and a dash pattern restarts at every subpath
+test('every path in the SVG is one subpath', () => {
+  const ds = [...svg(transliterate('møte')[0] as Word).matchAll(/ d="([^"]*)"/g)].map((match) => match[1]);
+  expect(ds.length).toBeGreaterThan(2);
+  for (const d of ds) expect(d.match(/M/g)?.length ?? 0).toBeLessThanOrEqual(1);
 });
 
 test('rr before a vowel is rómen, x doubles as two tengwar, nng is a doubled n', () => {

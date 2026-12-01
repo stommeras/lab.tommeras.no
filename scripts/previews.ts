@@ -55,8 +55,9 @@ const prepare: Record<string, (page: Page, demo: Locator) => Promise<ShotTarget>
   },
   // Skip to the end of the drawing animation, so the preview shows the whole quote
   tengwar: async (page, demo) => {
-    await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
-    return demo.locator('.output');
+    const output = demo.locator('.output');
+    await output.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
+    return output;
   },
 };
 

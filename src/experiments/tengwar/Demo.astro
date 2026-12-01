@@ -92,8 +92,9 @@ const key = [
     draw();
   });
   update();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) draw();
+  // Before draw(), so an error there can't leave the quote hidden. Both run before the next paint
   output.classList.add('ready');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) draw();
 </script>
 
 <style>
