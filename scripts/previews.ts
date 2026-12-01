@@ -53,7 +53,12 @@ const prepare: Record<string, (page: Page, demo: Locator) => Promise<ShotTarget>
     await page.waitForTimeout(1500);
     return demo.locator('.stage');
   },
-  tengwar: async (_, demo) => demo.locator('.output'),
+  // Skip to the end of the drawing animation, so the preview shows the whole quote
+  tengwar: async (page, demo) => {
+    const output = demo.locator('.output');
+    await output.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
+    return output;
+  },
 };
 
 // playwright-core downloads no browser, so this uses the installed Chrome
