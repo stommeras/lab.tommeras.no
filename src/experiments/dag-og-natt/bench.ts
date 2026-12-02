@@ -5,7 +5,7 @@ const wall = mix('var(--pink)', 'var(--peach)', 60);
 const board = mix('var(--pink)', 'var(--peach)', 80);
 const roof = mix('var(--muted)', 'var(--fg)', 60);
 const light = 'var(--peach)';
-const frame = 'var(--surface)';
+const frame = 'var(--white)';
 
 const parts: Cuboid[] = [box([0, 0, 0], [30, 24, 2], grass), box([5, 5, 2], [16, 12, 9], wall)];
 for (let z = 3; z < 11; z += 2) parts.push(box([5, 5, z], [16, 12, 1], board));
@@ -20,7 +20,7 @@ const door = [
   box([20, 8, 2], [1, 5, 8], frame),
   box([20, 9, 2], [1, 3, 7], mix('var(--fg)', wall, 70)),
   box([20, 10, 13], [1, 2, 2], light),
-  box([21, 9, 2], [6, 3, 1], mix('var(--muted)', 'var(--surface)', 40)),
+  box([21, 9, 2], [6, 3, 1], mix('var(--muted)', 'var(--white)', 40)),
 ];
 const spruce = [
   box([25, 4, 2], [2, 2, 3], mix('var(--peach)', 'var(--muted)', 50)),

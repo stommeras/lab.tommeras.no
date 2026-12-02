@@ -1,6 +1,10 @@
 .voxel-art {
-  --mat: light-dark(color-mix(in oklch, var(--mint) 55%, var(--bg)), color-mix(in oklch, var(--mint) 30%, var(--bg)));
-  --grid: color-mix(in oklch, var(--mint) 25%, var(--surface));
+  --mat: light-dark(color-mix(in oklch, var(--mint) 55%, var(--bg)), color-mix(in oklch, var(--mint) 40%, var(--bg)));
+  /* Lighter than the mat in both schemes */
+  --grid: light-dark(
+    color-mix(in oklch, var(--mint) 25%, var(--surface)),
+    color-mix(in oklch, var(--mint) 75%, var(--bg))
+  );
   --wood: light-dark(
     color-mix(in oklch, var(--peach) 45%, var(--surface)),
     color-mix(in oklch, var(--peach) 35%, var(--bg))
@@ -8,6 +12,8 @@
   --blue: color-mix(in oklch, var(--lavender) 55%, var(--mint));
   --paper: light-dark(var(--blue), color-mix(in oklch, var(--blue) 45%, var(--bg)));
   --ink: light-dark(var(--surface), var(--fg));
+  /* White plastic and paint. --surface is near black in dark mode, so it can't stand in for white there */
+  --white: light-dark(var(--surface), color-mix(in oklch, var(--fg) 75%, var(--muted)));
 }
 
 /* The table, the mat and the sheet. The objects carry their own fills, from src/lib/bench.ts */

@@ -1,10 +1,10 @@
 import { box, mix, type BenchObject, type Cuboid } from '../../lib/bench';
 
-const cap = 'var(--surface)';
+const cap = 'var(--white)';
 const stem = 'var(--mint)';
 const parts: Cuboid[] = [
-  box([0, 0, 0], [46, 21, 2], mix('var(--muted)', 'var(--surface)', 45)),
-  box([1, 1, 2], [44, 19, 1], mix('var(--muted)', 'var(--surface)', 70)),
+  box([0, 0, 0], [46, 21, 2], mix('var(--muted)', 'var(--white)', 45)),
+  box([1, 1, 2], [44, 19, 1], mix('var(--muted)', 'var(--white)', 70)),
 ];
 
 const key = (col: number, row: number, color = cap, wide = 1, z = 5) => {
