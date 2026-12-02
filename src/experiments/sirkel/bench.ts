@@ -8,7 +8,7 @@ const hue = (degrees: number) => `light-dark(oklch(60% 0.15 ${degrees}), oklch(8
 
 export default {
   parts: [
-    ...cylinder([CENTER, CENTER], 9, 0, 1, mix('var(--muted)', 'var(--surface)', 30)),
+    ...cylinder([CENTER, CENTER], 9, 0, 1, mix('var(--muted)', 'var(--white)', 30)),
     ...Array.from({ length: BEADS }, (_, i) => {
       const angle = (2 * Math.PI * i) / BEADS;
       const x = Math.round(CENTER + RING * Math.cos(angle));

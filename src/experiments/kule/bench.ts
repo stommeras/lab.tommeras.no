@@ -1,30 +1,32 @@
-import { cylinder, ellipsoid, mix, box, type BenchObject, type Cuboid, type Vec3 } from '../../lib/bench';
+import { cylinder, ellipsoid, mix, type BenchObject, type Vec3 } from '../../lib/bench';
 
-const POINTS = 80;
-const POINT_RADIUS = 7.5;
-const GLASS_RADIUS = 9;
-const [cx, cy, cz] = [10, 10, 11];
+// A globe on a stand, with Fibonacci points painted on its surface so the spirals show
+const POINTS = 48;
+const RADIUS = 9;
+const [cx, cy, cz] = [10, 10, 13];
 const golden = Math.PI * (3 - Math.sqrt(5));
-const stand = mix('var(--muted)', 'var(--surface)', 60);
-const glass =
-  'light-dark(color-mix(in oklch, var(--surface) 40%, transparent), color-mix(in oklch, var(--fg) 30%, transparent))';
+const stand = mix('var(--muted)', 'var(--white)', 60);
+const globe = 'var(--white)';
 
-const parts: Cuboid[] = [
-  ...ellipsoid([cx, cy, cz], GLASS_RADIUS, glass).map((part) => ({ ...part, glass: true })),
-  ...ellipsoid([cx, cy, cz], GLASS_RADIUS - 1, 'none'),
-  ...cylinder([cx, cy], 4, 0, 1, stand),
-  ...cylinder([cx, cy], 3, 1, 2, stand),
-];
-for (let i = 0; i < POINTS; i++) {
+const points = Array.from({ length: POINTS }, (_, i) => {
   const z = 1 - (2 * (i + 0.5)) / POINTS;
   const r = Math.sqrt(1 - z * z);
-  const point = [
-    cx + POINT_RADIUS * r * Math.cos(golden * i),
-    cy + POINT_RADIUS * r * Math.sin(golden * i),
-    cz + POINT_RADIUS * z,
-  ];
-  const at = point.map((c) => Math.floor(c)) as Vec3;
-  parts.push(box(at, [1, 1, 1], mix('var(--pink)', 'var(--lavender)', Math.round(((z + 1) / 2) * 100))));
-}
+  return [r * Math.cos(golden * i), r * Math.sin(golden * i), z] as Vec3;
+});
 
-export default { parts } satisfies BenchObject;
+// A voxel is a point when the direction to it is within about a voxel of a Fibonacci point
+const paint = ([x, y, z]: Vec3) => {
+  const [dx, dy, dz] = [x + 0.5 - cx, y + 0.5 - cy, z + 0.5 - cz];
+  const length = Math.hypot(dx, dy, dz);
+  const near = points.find(([px, py, pz]) => Math.hypot(dx / length - px, dy / length - py, dz / length - pz) < 0.16);
+  // From pink at the top to lavender at the bottom, deep enough to show on the light globe in both schemes
+  return near ? `oklch(62% 0.16 ${290 + 60 * ((near[2] + 1) / 2)})` : globe;
+};
+
+export default {
+  parts: [
+    ...cylinder([cx, cy], 5, 0, 1, stand),
+    ...cylinder([cx, cy], 2, 1, 4, stand),
+    ...ellipsoid([cx, cy, cz], RADIUS, paint),
+  ],
+} satisfies BenchObject;

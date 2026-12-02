@@ -8,7 +8,7 @@ const BULB_RADIUS = 5.5;
 
 const sand = 'var(--peach)';
 const wood = `light-dark(${mix('var(--peach)', 'black', 65)}, ${mix('var(--wood)', 'var(--fg)', 70)})`;
-const glass = mix('var(--mint)', 'var(--surface)', 20);
+const glass = mix('var(--mint)', 'var(--white)', 20);
 
 const inner = (z: number) => {
   const [from, to] = z < NECK ? [BOTTOM_CAP_TOP, NECK] : [NECK, TOP_CAP_BOTTOM];

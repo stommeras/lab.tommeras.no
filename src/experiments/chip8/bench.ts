@@ -1,7 +1,7 @@
 import { box, mix, type BenchObject } from '../../lib/bench';
 
-const plastic = mix('var(--muted)', 'var(--surface)', 50);
-const groove = mix('var(--muted)', 'var(--surface)', 75);
+const plastic = mix('var(--muted)', 'var(--white)', 50);
+const groove = mix('var(--muted)', 'var(--white)', 75);
 const print = mix('var(--lavender)', 'var(--fg)', 60);
 
 const standing = [
