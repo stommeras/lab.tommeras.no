@@ -14,6 +14,19 @@ test('a pile slumps without losing sand', () => {
   expect(Math.max(...heights)).toBeLessThan(peak);
 });
 
+test('new dunes hold still, and a dug pit settles', () => {
+  const scratch = new Float32Array(W * H);
+  for (let s = 0; s < 2; s++) {
+    const heights = dunes();
+    expect(slump(heights, scratch)).toBe(0);
+    brush(heights, W / 2, H / 2, 12, -0.5);
+    let passes = 0;
+    // The demo runs two passes a frame, so 1000 passes is about 8 seconds at 60 frames a second
+    while (passes < 1000 && slump(heights, scratch) > 1e-4) passes++;
+    expect(passes).toBeLessThan(1000);
+  }
+});
+
 test('a brush keeps heights between 0 and 1', () => {
   const heights = dunes(() => 0.5);
   brush(heights, 10, 10, 8, -5);

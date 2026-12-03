@@ -47,7 +47,7 @@ const scale = 4;
   const BRUSH_RATE = 1.5;
   // How fast the projected colors fade to a new scan, in milliseconds
   const FADE_MS = 400;
-  // Below this much moved sand per frame, the sand has settled
+  // When no cell changes more than this in a frame, the sand has settled. One palette step is 1/255
   const SETTLED = 1e-4;
   // How strongly a slope lights up or darkens, as if the room light comes from the top left
   const SHADE = 14;
@@ -233,6 +233,12 @@ const scale = 4;
   };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
+  // Shift switches the tool at once, also while the pointer holds still
+  const shift = (event: KeyboardEvent) => {
+    if (pointer && event.key === 'Shift') pointer = { ...pointer, invert: event.shiftKey };
+  };
+  addEventListener('keydown', shift);
+  addEventListener('keyup', shift);
 
   for (const button of toolButtons)
     button.addEventListener('click', () => {

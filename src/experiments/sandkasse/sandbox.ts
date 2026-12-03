@@ -33,6 +33,20 @@ export function dunes(random = Math.random): Float32Array {
   }
   // Leaves room to dig below the deepest water and to pile above the highest top
   for (let i = 0; i < heights.length; i++) heights[i] = 0.2 + (0.6 * (heights[i]! - min)) / (max - min);
+  // Flattens dunes steeper than the sand holds around the middle, so a new sandbox doesn't slump the first time it's touched
+  let steepest = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (x + 1 < W) steepest = Math.max(steepest, Math.abs(heights[i]! - heights[i + 1]!) / REPOSE);
+      if (y + 1 < H) steepest = Math.max(steepest, Math.abs(heights[i]! - heights[i + W]!) / REPOSE);
+      if (x + 1 < W && y + 1 < H)
+        steepest = Math.max(steepest, Math.abs(heights[i]! - heights[i + W + 1]!) / (REPOSE * Math.SQRT2));
+      if (x > 0 && y + 1 < H)
+        steepest = Math.max(steepest, Math.abs(heights[i]! - heights[i + W - 1]!) / (REPOSE * Math.SQRT2));
+    }
+  const flatten = Math.min(1, 0.9 / steepest);
+  for (let i = 0; i < heights.length; i++) heights[i] = 0.5 + (heights[i]! - 0.5) * flatten;
   return heights;
 }
 
@@ -48,20 +62,20 @@ export function brush(heights: Float32Array, cx: number, cy: number, radius: num
 }
 
 // One pass of sand sliding from each cell to its lower neighbors where the slope is steeper than REPOSE. Moves the same
-// amount out of one cell as into the other, so the volume stays the same. Returns how much sand moved
+// amount out of one cell as into the other, so the volume stays the same. Returns the largest change to one cell. A sum
+// over the whole map stays above any threshold for a long time, from thousands of flows too small to see
 export function slump(heights: Float32Array, scratch: Float32Array): number {
   scratch.fill(0);
-  let moved = 0;
   // Diagonal neighbors are √2 cells away, so they hold a larger difference. With only four neighbors pits slump into diamonds
   const flow = (i: number, j: number, repose: number) => {
     const d = heights[i]! - heights[j]!;
     const excess = Math.abs(d) - repose;
-    if (excess <= 0) return;
+    // A smaller flow rounds away in float32 at these heights, so it would count as moved forever without moving anything
+    if (excess <= 1e-6) return;
     // An eighth, because a cell can lose sand to all eight neighbors in the same pass
     const m = (Math.sign(d) * excess) / 8;
     scratch[i]! -= m;
     scratch[j]! += m;
-    moved += Math.abs(m);
   };
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
@@ -73,8 +87,12 @@ export function slump(heights: Float32Array, scratch: Float32Array): number {
         if (x > 0) flow(i, i + W - 1, REPOSE * Math.SQRT2);
       }
     }
-  for (let i = 0; i < heights.length; i++) heights[i]! += scratch[i]!;
-  return moved;
+  let largest = 0;
+  for (let i = 0; i < heights.length; i++) {
+    heights[i]! += scratch[i]!;
+    largest = Math.max(largest, Math.abs(scratch[i]!));
+  }
+  return largest;
 }
 
 // The projector's colors from the bottom of the box to the top, like the height colors on a map
@@ -94,7 +112,7 @@ const STOPS: [height: number, rgb: [number, number, number]][] = [
 export function projectorColor(height: number): [number, number, number] {
   const h = Math.min(1, Math.max(0, height));
   const upper = STOPS.findIndex(([at]) => at >= h);
-  if (upper <= 0) return STOPS[0]![1];
+  if (upper <= 0) return [...STOPS[0]![1]];
   const [h0, c0] = STOPS[upper - 1]!;
   const [h1, c1] = STOPS[upper]!;
   const t = (h - h0) / (h1 - h0);
