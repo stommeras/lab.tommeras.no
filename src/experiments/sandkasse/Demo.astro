@@ -42,9 +42,9 @@ const scale = 4;
 <script>
   import { brush, dunes, H, projectorColor, slump, W } from './sandbox';
 
-  const BRUSH_RADIUS = 10;
-  // Height per second in the middle of the brush
-  const BRUSH_RATE = 0.5;
+  const BRUSH_RADIUS = 12;
+  // Height per second in the middle of the brush, enough to raise a hill from the bottom to the top in under a second
+  const BRUSH_RATE = 1.5;
   // How fast the projected colors fade to a new scan, in milliseconds
   const FADE_MS = 400;
   // Below this much moved sand per frame, the sand has settled
@@ -76,7 +76,8 @@ const scale = 4;
   ] as const;
   ctx.imageSmoothingQuality = 'high';
   ctx.strokeStyle = 'rgb(0 0 0 / 0.45)';
-  ctx.lineWidth = 1.2;
+  // In canvas pixels. The canvas is shown at about 760 CSS pixels wide, so this is close to 2 CSS pixels
+  ctx.lineWidth = 2.4;
 
   // The real sand, the depth camera's last scan of it, and the heights the projector paints colors for
   let heights = dunes();
