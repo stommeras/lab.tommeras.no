@@ -1,0 +1,995 @@
+---
+// Where each letter of the hero title flies to: vw, vh, px of depth, and degrees around x and y
+const letters = [
+  ['S', -38, -30, 300, 80, -140],
+  ['C', -22, 25, -200, -120, 90],
+  ['R', -8, -45, 500, 200, -60],
+  ['O', 12, 40, 400, -90, 160],
+  ['L', 26, -20, -300, 140, -100],
+  ['L', 40, 30, 250, -60, 120],
+] as const;
+
+const facts = [
+  {
+    title: 'punkter',
+    text: 'Hvert punkt kjenner sju former. Hvor langt du har scrollet bestemmer hvilke to det står mellom.',
+  },
+  {
+    title: 'Én draw call',
+    text: 'Alle punktene er ett THREE.Points. GPU-en flytter dem, og JavaScript sender bare ett tall per frame.',
+  },
+  {
+    title: 'Litt kaos på veien',
+    text: 'Hvert punkt har sin egen forsinkelse og et lite hopp ut midt i overgangen. Derfor ser det ut som en sverm og ikke en tween.',
+  },
+];
+
+const tricks = [
+  ['position: sticky', 'Hver seksjon er en høy boks med en scene som står fast mens du scroller gjennom den.'],
+  ['--p', 'Én custom property fra 0 til 1 per seksjon. CSS regner ut resten med calc() og clamp().'],
+  ['lerp', 'Verdien glir etter scrollen i stedet for å hoppe, så alt får litt treghet.'],
+  ['preserve-3d', 'Kortene roterer i ekte 3D. Jo lenger fra midten, jo mer vender de seg bort.'],
+  ['ShaderMaterial', 'Formene blandes i vertex shaderen. JavaScript rører aldri ett eneste punkt.'],
+  ['clip-path', 'Sirkelen på slutten vokser med scrollen og avslører det som ligger under.'],
+];
+
+// Each card flies in from its own edge: vw, vh and degrees of spin
+const deck = [
+  ['◆', 'Hopp', 'var(--pink)', -80, -60, -50],
+  ['●', 'Snurr', 'var(--lavender)', 0, -90, 30],
+  ['▲', 'Gli', 'var(--mint)', 80, -50, 60],
+  ['■', 'Fall', 'var(--peach)', 90, 10, -40],
+  ['✦', 'Sving', 'var(--pink)', 70, 80, 25],
+  ['✚', 'Vipp', 'var(--lavender)', 0, 90, -70],
+  ['◐', 'Stopp', 'var(--mint)', -75, 70, 45],
+  ['★', 'Land', 'var(--peach)', -90, 0, -30],
+] as const;
+
+const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' ✦ ');
+---
+
+<div class="scroll-show" id="scroll-start">
+  <div class="gate">
+    <p>
+      Denne siden er nesten bare bevegelse: former som flyter over i hverandre, kort som flyr inn og tekst som skjeiver
+      seg når du scroller fort. Du har bedt om redusert bevegelse, så den står av til du slår den på.
+    </p>
+    <button type="button">Slå på bevegelse</button>
+  </div>
+
+  <div class="show">
+    <div class="gl" aria-hidden="true">
+      <canvas></canvas>
+      <div class="hud">
+        <span class="hud-num">01</span>
+        <span class="hud-of">/ 06</span>
+        <span class="hud-label">Start</span>
+        <div class="bar"></div>
+      </div>
+    </div>
+
+    <section class="track hero" data-label="Start">
+      <div class="stage">
+        <p class="kicker">Et eksperiment i ett scrollhjul</p>
+        <h2 class="mega" aria-label="Scroll">
+          {letters.map(([letter, dx, dy, dz, rx, ry], i) => (
+            <span aria-hidden="true" style={`--dx:${dx};--dy:${dy};--dz:${dz};--rx:${rx};--ry:${ry};--i:${i}`}>
+              {letter}
+            </span>
+          ))}
+        </h2>
+        <p class="hint">
+          Scroll ned <span aria-hidden="true">↓</span>
+        </p>
+      </div>
+    </section>
+
+    <section class="track facts" data-label="Partikler">
+      <div class="stage">
+        {facts.map(({ title, text }, k) => (
+          <article class="fact" style={`--k:${k}`}>
+            <h3>
+              {k === 0 && (
+                <span class="count" data-count>
+                  0
+                </span>
+              )}{' '}
+              {title}
+            </h3>
+            <p>{text}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="track sideways" data-label="Sidelengs">
+      <div class="stage">
+        <h3 class="rail-title">Sidelengs, men du scroller ned</h3>
+        <div class="rail">
+          {tricks.map(([title, text], i) => (
+            <article class="card">
+              <div class={`art art-${i}`} aria-hidden="true" />
+              <span class="card-num" aria-hidden="true">
+                0{i + 1}
+              </span>
+              <h4>
+                <code>{title}</code>
+              </h4>
+              <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="track deck" data-label="Kortstokken">
+      <div class="stage">
+        <h3 class="deck-title">Kort fra alle kanter</h3>
+        <div class="pile">
+          {deck.map(([glyph, word, color, fx, fy, fr], k) => (
+            <div class="playing" style={`--k:${k};--fx:${fx};--fy:${fy};--fr:${fr};--c:${color}`}>
+              <span class="corner" aria-hidden="true">
+                {glyph}
+              </span>
+              <span class="glyph" aria-hidden="true">
+                {glyph}
+              </span>
+              <span class="word">{word}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="track speed" data-label="Fart">
+      <div class="stage">
+        <p class="line line-a" aria-hidden="true">
+          {marquee('BARE SCROLL')}
+        </p>
+        <p class="speed-note">Teksten skjeiver seg etter hvor fort du scroller. Prøv å dra hardt i hjulet.</p>
+        <p class="line line-b" aria-hidden="true">
+          {marquee('LITT TIL')}
+        </p>
+      </div>
+    </section>
+
+    <section class="track finale" data-label="Slutt">
+      <div class="stage">
+        <p class="ring-note">Siste form er en ring.</p>
+        <div class="reveal">
+          <h3>Det var det.</h3>
+          <p>Alt du så ble styrt av ett tall: hvor langt ned på siden du er.</p>
+          <a href="#scroll-start">
+            Én gang til <span aria-hidden="true">↑</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+  <span class="probe" hidden></span>
+</div>
+
+<script>
+  import { tokenRgba } from '../../lib/color';
+
+  const root = document.querySelector<HTMLElement>('.scroll-show')!;
+  const show = root.querySelector<HTMLElement>('.show')!;
+  const tracks = [...root.querySelectorAll<HTMLElement>('.track')];
+  const rail = root.querySelector<HTMLElement>('.rail')!;
+  const railCards = [...rail.children] as HTMLElement[];
+  const counter = root.querySelector<HTMLElement>('[data-count]')!;
+  const hudNum = root.querySelector<HTMLElement>('.hud-num')!;
+  const hudLabel = root.querySelector<HTMLElement>('.hud-label')!;
+  const canvas = root.querySelector('canvas')!;
+  const probe = root.querySelector<HTMLElement>('.probe')!;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const POINTS = innerWidth < 700 ? 7000 : 14000;
+  // The range of shapes each section morphs through, in shape indexes. Each section starts where the last one ended.
+  const MORPH: [number, number][] = [
+    [0, 0],
+    [0, 2],
+    [2, 3],
+    [3, 4],
+    [4, 5],
+    [5, 6],
+  ];
+  console.assert(MORPH.length === tracks.length && MORPH.every(([a], i) => i === 0 || a === MORPH[i - 1][1]));
+
+  const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+  const smoothstep = (a: number, b: number, x: number) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+
+  let tops: number[] = [];
+  let spans: number[] = [];
+  let railShift = 0;
+  let railCenters: number[] = [];
+  function measure() {
+    tops = tracks.map((track) => track.getBoundingClientRect().top + scrollY);
+    spans = tracks.map((track) => Math.max(1, track.offsetHeight - innerHeight));
+    railShift = Math.max(0, rail.offsetWidth - root.clientWidth);
+    railCenters = railCards.map((card) => card.offsetLeft + card.offsetWidth / 2);
+  }
+
+  // Smoothed values, and what was last written to the DOM, so an idle section doesn't restyle every frame
+  const progress = tracks.map(() => 0);
+  const written = tracks.map(() => -1);
+  let velocity = 0;
+  let lastY = scrollY;
+  let last = performance.now();
+  let pointer = { x: 0, y: 0 };
+  const pointerTarget = { x: 0, y: 0 };
+  let activeShown = -1;
+  let countShown = -1;
+  let gl: Awaited<ReturnType<typeof loadGL>> | undefined;
+
+  window.addEventListener('pointermove', (event) => {
+    pointerTarget.x = (event.clientX / innerWidth) * 2 - 1;
+    pointerTarget.y = (event.clientY / innerHeight) * 2 - 1;
+  });
+
+  function frame(now: number) {
+    // Capped, so a frame after a background tab doesn't count as one long step
+    const dt = Math.min(now - last, 100);
+    last = now;
+    const k = 1 - Math.exp(-dt / 110);
+    const y = scrollY;
+    velocity += ((y - lastY) / Math.max(dt, 1) - velocity) * k;
+    lastY = y;
+    pointer = { x: pointer.x + (pointerTarget.x - pointer.x) * k, y: pointer.y + (pointerTarget.y - pointer.y) * k };
+
+    let active = 0;
+    tracks.forEach((track, i) => {
+      progress[i] += (clamp((y - tops[i]) / spans[i]) - progress[i]) * k;
+      if (Math.abs(progress[i] - written[i]) > 0.0002) {
+        track.style.setProperty('--p', progress[i].toFixed(4));
+        written[i] = progress[i];
+      }
+      if (y >= tops[i] - innerHeight / 2) active = i;
+    });
+    show.style.setProperty('--v', clamp(velocity / 3, -1, 1).toFixed(3));
+    show.style.setProperty('--mx', pointer.x.toFixed(3));
+    show.style.setProperty('--my', pointer.y.toFixed(3));
+
+    const end = tops.at(-1)! + spans.at(-1)!;
+    show.style.setProperty('--total', clamp((y - tops[0]) / (end - tops[0])).toFixed(4));
+    if (active !== activeShown) {
+      hudNum.textContent = String(active + 1).padStart(2, '0');
+      hudLabel.textContent = tracks[active].dataset.label!;
+      activeShown = active;
+    }
+
+    const count = Math.round(smoothstep(0, 0.25, progress[1]) * POINTS);
+    if (count !== countShown) {
+      counter.textContent = count.toLocaleString('nb-NO');
+      countShown = count;
+    }
+
+    // The rail moves in JS, because each card's turn depends on how far it is from the middle of the screen
+    const shift = smoothstep(0.08, 0.92, progress[2]) * railShift;
+    rail.style.transform = `translate3d(${-shift}px, 0, 0)`;
+    const half = root.clientWidth / 2;
+    railCards.forEach((card, i) => {
+      card.style.setProperty('--d', clamp((railCenters[i] - shift - half) / half, -1.5, 1.5).toFixed(3));
+    });
+
+    // Holds each shape for a while, then moves to the next in the first part of each step
+    const [from, to] = MORPH[active];
+    const steps = to - from;
+    const u = progress[active] * steps;
+    const step = Math.min(Math.floor(u), Math.max(steps - 1, 0));
+    const morph = steps ? from + step + smoothstep(0.05, 0.65, u - step) : from;
+    gl?.render(now / 1000, morph, progress, pointer);
+  }
+
+  async function loadGL() {
+    const THREE = await import('three');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    const group = new THREE.Group();
+    scene.add(group);
+
+    const geometry = new THREE.BufferGeometry();
+    const shapes = makeShapes(POINTS);
+    geometry.setAttribute('position', new THREE.BufferAttribute(shapes[0], 3));
+    shapes.slice(1).forEach((shape, i) => geometry.setAttribute(`aS${i + 1}`, new THREE.BufferAttribute(shape, 3)));
+    geometry.setAttribute('aRand', new THREE.BufferAttribute(Float32Array.from({ length: POINTS }, Math.random), 1));
+
+    const color = () => new THREE.Color();
+    const uniforms = {
+      uMorph: { value: 0 },
+      uTime: { value: 0 },
+      uSize: { value: 1 },
+      uColors: { value: [color(), color(), color(), color()] },
+    };
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+    });
+    group.add(new THREE.Points(geometry, material));
+
+    const dark = matchMedia('(prefers-color-scheme: dark)');
+    function paint() {
+      ['--pink', '--lavender', '--mint', '--peach'].forEach((name, i) => {
+        const [r, g, b] = tokenRgba(name, probe);
+        uniforms.uColors.value[i].setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+      });
+      // Adding light glows on a dark page, but would wash out to white on a light one
+      material.blending = dark.matches ? THREE.AdditiveBlending : THREE.NormalBlending;
+      material.needsUpdate = true;
+    }
+    paint();
+    dark.addEventListener('change', paint);
+
+    new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      // Points keep the same size relative to the screen height
+      uniforms.uSize.value = (height / 900) * 26 * renderer.getPixelRatio();
+    }).observe(canvas);
+
+    return {
+      render(time: number, morph: number, progress: number[], pointer: { x: number; y: number }) {
+        uniforms.uTime.value = time;
+        uniforms.uMorph.value = morph;
+        const total = progress.reduce((sum, p) => sum + p, 0);
+        // Pulled back on a portrait screen, so the shapes fit the width
+        const fit = Math.max(1, 1.2 / camera.aspect);
+        camera.position.set(0, 0, (8 - 2.5 * smoothstep(0, 1, progress[0])) * fit);
+        group.rotation.set(0.35 + pointer.y * 0.25, total * 1.6 + time * 0.06 + pointer.x * 0.4, 0);
+        renderer.render(scene, camera);
+      },
+    };
+  }
+
+  // Seven shapes of the same point count, each a flat array of x, y, z
+  function makeShapes(n: number) {
+    const rand = (a = -1, b = 1) => a + Math.random() * (b - a);
+    const shape = (point: (i: number) => [number, number, number]) => {
+      const out = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) out.set(point(i), i * 3);
+      return out;
+    };
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    const sphere = shape((i) => {
+      const y = 1 - (2 * (i + 0.5)) / n;
+      const r = Math.sqrt(1 - y * y);
+      const s = 2.2 + rand(-0.03, 0.03);
+      return [Math.cos(golden * i) * r * s, y * s, Math.sin(golden * i) * r * s];
+    });
+    const knot = shape((i) => {
+      // A (2, 3) torus knot with points scattered through its tube
+      const t = (i / n) * Math.PI * 2;
+      const r = 1.6 + 0.6 * Math.cos(3 * t);
+      const tube = 0.28 * Math.sqrt(Math.random());
+      const a = rand(0, Math.PI * 2);
+      return [
+        r * Math.cos(2 * t) + tube * Math.cos(a),
+        0.6 * Math.sin(3 * t) * 1.6 + tube * Math.sin(a),
+        r * Math.sin(2 * t) + tube * Math.cos(a + 1),
+      ];
+    });
+    const galaxy = shape((i) => {
+      const r = Math.pow(Math.random(), 0.7) * 3.4;
+      const arm = ((i % 3) * Math.PI * 2) / 3;
+      const spread = 0.35 * (1 - r / 4);
+      const a = r * 1.3 + arm + rand(-spread, spread) * 2;
+      return [Math.cos(a) * r + rand(-spread, spread), rand(-1, 1) * 0.25 * (1 - r / 3.4), Math.sin(a) * r];
+    });
+    const side = Math.ceil(Math.sqrt(n));
+    const wave = shape((i) => [((i % side) / side - 0.5) * 9, 0, (Math.floor(i / side) / side - 0.5) * 9]);
+    const cube = shape(() => {
+      // Points on the surface of a cube, snapped to a lattice
+      const axis = Math.floor(Math.random() * 3);
+      const snap = (x: number) => Math.round(x * 10) / 10;
+      const p = [snap(rand()), snap(rand()), snap(rand())];
+      p[axis] = Math.sign(rand()) || 1;
+      return [p[0] * 1.7, p[1] * 1.7, p[2] * 1.7];
+    });
+    const helix = shape((i) => {
+      const t = Math.random();
+      const a = t * Math.PI * 6;
+      const y = (t - 0.5) * 7;
+      // A third of the points are the rungs between the two strands
+      if (i % 3 === 0) {
+        const rung = Math.round(t * 40) / 40;
+        const ra = rung * Math.PI * 6;
+        const s = rand();
+        return [Math.cos(ra) * s, (rung - 0.5) * 7, Math.sin(ra) * s];
+      }
+      const strand = i % 3 === 1 ? 0 : Math.PI;
+      return [Math.cos(a + strand) + rand(-0.06, 0.06), y, Math.sin(a + strand) + rand(-0.06, 0.06)];
+    });
+    const ring = shape((i) => {
+      const a = rand(0, Math.PI * 2);
+      // Most points make a thin ring, the rest drift around it as dust
+      const r = i % 5 ? 2.6 + rand(-0.06, 0.06) : 2.6 + rand(-1.2, 1.2);
+      return [Math.cos(a) * r, rand(-1, 1) * (i % 5 ? 0.04 : 0.3), Math.sin(a) * r];
+    });
+    return [sphere, knot, galaxy, wave, cube, helix, ring];
+  }
+
+  const VERTEX = /* glsl */ `
+    attribute vec3 aS1;
+    attribute vec3 aS2;
+    attribute vec3 aS3;
+    attribute vec3 aS4;
+    attribute vec3 aS5;
+    attribute vec3 aS6;
+    attribute float aRand;
+    uniform float uMorph;
+    uniform float uTime;
+    uniform float uSize;
+    varying float vRand;
+
+    vec3 randomDirection(float seed) {
+      return normalize(fract(sin(vec3(seed * 127.1, seed * 311.7, seed * 74.7)) * 43758.5) - 0.5);
+    }
+
+    // Each point leaves a little later than the last, by its own random delay
+    float stepTo(float k) {
+      float t = clamp((uMorph - k - aRand * 0.35) / 0.65, 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+    }
+
+    void main() {
+      vec3 p = position;
+      float burst = 0.0;
+      float t;
+      t = stepTo(0.0); p = mix(p, aS1, t); burst += sin(t * 3.14159);
+      t = stepTo(1.0); p = mix(p, aS2, t); burst += sin(t * 3.14159);
+      t = stepTo(2.0); p = mix(p, aS3, t); burst += sin(t * 3.14159);
+      t = stepTo(3.0); p = mix(p, aS4, t); burst += sin(t * 3.14159);
+      t = stepTo(4.0); p = mix(p, aS5, t); burst += sin(t * 3.14159);
+      t = stepTo(5.0); p = mix(p, aS6, t); burst += sin(t * 3.14159);
+
+      // The flat grid ripples while it is the shape on screen
+      float wave = clamp(uMorph - 2.0, 0.0, 1.0) - clamp(uMorph - 3.0, 0.0, 1.0);
+      p.y += sin(p.x * 1.3 + uTime * 1.4) * cos(p.z * 1.1 + uTime) * 0.45 * wave;
+      p += randomDirection(aRand + 0.5) * sin(uTime * 0.8 + aRand * 6.28) * 0.025;
+      p += randomDirection(aRand) * burst * 1.4;
+
+      vec4 view = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * view;
+      gl_PointSize = uSize * (0.5 + aRand) / -view.z;
+      vRand = aRand;
+    }
+  `;
+
+  const FRAGMENT = /* glsl */ `
+    uniform vec3 uColors[4];
+    varying float vRand;
+
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      int i = int(vRand * 3.999);
+      vec3 color = i == 0 ? uColors[0] : i == 1 ? uColors[1] : i == 2 ? uColors[2] : uColors[3];
+      gl_FragColor = vec4(color, smoothstep(0.5, 0.1, d) * 0.9);
+    }
+  `;
+
+  function start() {
+    root.classList.add('on');
+    measure();
+    new ResizeObserver(measure).observe(show);
+    addEventListener('resize', measure);
+    document.fonts.ready.then(measure);
+
+    let loading: Promise<unknown> | undefined;
+    // Runs only while the show is on screen. Three.js loads the first time it is.
+    new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(raf);
+      if (!entry.isIntersecting) return;
+      last = performance.now();
+      lastY = scrollY;
+      const loop = (now: number) => {
+        frame(now);
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      loading ??= loadGL()
+        .then((loaded) => (gl = loaded))
+        // Without WebGL the CSS half of the show still works
+        .catch(() => canvas.remove());
+    }).observe(show);
+  }
+  let raf = 0;
+
+  if (reduce.matches) root.querySelector('.gate button')!.addEventListener('click', start, { once: true });
+  else start();
+</script>
+
+<style>
+  /* Full width, out of the page's column. body is a container, so 100cqw leaves out the scrollbar */
+  .scroll-show {
+    width: 100cqw;
+    margin: 32px calc(50% - 50cqw) 64px;
+    overflow-x: clip;
+  }
+
+  .gate {
+    display: none;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .gate button {
+    margin-top: 16px;
+    padding: 10px 20px;
+    border: 1px solid var(--pink);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scroll-show:not(.on) .gate {
+      display: block;
+    }
+
+    .scroll-show:not(.on) .show {
+      display: none;
+    }
+  }
+
+  .show {
+    position: relative;
+    --p: 0;
+    --v: 0;
+    --mx: 0;
+    --my: 0;
+  }
+
+  .gl {
+    position: sticky;
+    top: 0;
+    z-index: 0;
+    height: 100svh;
+    pointer-events: none;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hud {
+    position: absolute;
+    right: 24px;
+    bottom: 20px;
+    left: 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .hud-num {
+    color: var(--fg);
+    font-weight: 700;
+  }
+
+  .hud-label {
+    margin-left: 12px;
+  }
+
+  .bar {
+    position: absolute;
+    bottom: -8px;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, var(--pink), var(--lavender), var(--mint));
+    transform: scaleX(var(--total, 0));
+    transform-origin: left;
+  }
+
+  .track {
+    position: relative;
+    z-index: 1;
+    --p: 0;
+  }
+
+  .track:first-of-type {
+    margin-top: -100svh;
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  /* Hero: the title breaks apart in 3D */
+  .hero {
+    height: 220svh;
+  }
+
+  .hero .stage {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    perspective: 900px;
+    --e: calc(var(--p) * var(--p));
+  }
+
+  .kicker,
+  .hint {
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    font-size: 0.8125rem;
+    opacity: calc(1 - var(--p) * 4);
+  }
+
+  .hint {
+    margin-top: 24px;
+  }
+
+  .mega {
+    display: flex;
+    font-size: clamp(4rem, 19cqw, 17rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.06em;
+    transform-style: preserve-3d;
+    translate: calc(var(--mx) * -1.5cqw) calc(var(--my) * -1.5svh);
+    scale: calc(1 + var(--p) * 0.4);
+  }
+
+  .mega span {
+    display: inline-block;
+    background: linear-gradient(160deg, var(--pink), var(--lavender) 60%, var(--mint));
+    background-clip: text;
+    color: transparent;
+    transform: translate3d(
+        calc(var(--dx) * var(--e) * 1cqw),
+        calc(var(--dy) * var(--e) * 1svh),
+        calc(var(--dz) * var(--e) * 1px)
+      )
+      rotateX(calc(var(--rx) * var(--e) * 1deg)) rotateY(calc(var(--ry) * var(--e) * 1deg));
+    opacity: calc(1 - var(--e) * 1.4);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mega span {
+      animation: rise 1s cubic-bezier(0.2, 0.9, 0.2, 1.2) calc(var(--i) * 70ms) both;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      translate: 0 0.6em;
+      rotate: x 90deg;
+      opacity: 0;
+    }
+  }
+
+  /* Facts: three texts take turns while the points change shape */
+  .facts {
+    height: 340svh;
+  }
+
+  .fact {
+    --w: clamp(0, var(--p) * 3 - var(--k), 1);
+    position: absolute;
+    top: 50%;
+    left: max(24px, 8cqw);
+    width: min(420px, 84cqw);
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: color-mix(in oklab, var(--surface) 70%, transparent);
+    backdrop-filter: blur(12px);
+    opacity: clamp(0, min(var(--w) * 6, (1 - var(--w)) * 6), 1);
+    transform: translateY(calc(-50% + (0.5 - var(--w)) * 50svh)) rotate(calc((0.5 - var(--w)) * -8deg));
+  }
+
+  .fact:nth-child(2) {
+    right: max(24px, 8cqw);
+    left: auto;
+  }
+
+  .fact h3 {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+
+  .count {
+    display: block;
+    color: var(--pink);
+    font-size: clamp(3rem, 9cqw, 6rem);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fact p {
+    margin-top: 12px;
+    color: var(--muted);
+  }
+
+  /* Sideways: a rail of cards moves left as you scroll down */
+  .sideways {
+    height: 420svh;
+  }
+
+  .sideways .stage {
+    display: grid;
+    align-content: center;
+    gap: 40px;
+  }
+
+  .rail-title,
+  .deck-title {
+    padding-inline: max(24px, 8cqw);
+    font-size: clamp(1.5rem, 4cqw, 3rem);
+    line-height: 1.1;
+  }
+
+  .rail-title {
+    translate: calc((0.2 - var(--p)) * 30cqw) 0;
+  }
+
+  .rail {
+    position: relative;
+    display: flex;
+    gap: 32px;
+    width: max-content;
+    padding-inline: 10cqw;
+    will-change: transform;
+  }
+
+  .card {
+    position: relative;
+    width: clamp(240px, 30cqw, 380px);
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: color-mix(in oklab, var(--surface) 75%, transparent);
+    backdrop-filter: blur(12px);
+    --d: 0;
+    transform: perspective(900px) rotateY(calc(var(--d) * -40deg)) translateZ(calc(var(--d) * var(--d) * -160px))
+      skewX(calc(var(--v) * -8deg));
+    opacity: calc(1 - var(--d) * var(--d) * 0.5);
+  }
+
+  .card h4 {
+    margin-top: 16px;
+    font-size: 1.125rem;
+  }
+
+  .card p {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .card-num {
+    position: absolute;
+    top: 28px;
+    right: 32px;
+    color: var(--bg);
+    font-size: 2.5rem;
+    font-weight: 700;
+    mix-blend-mode: difference;
+  }
+
+  .art {
+    height: 160px;
+    border-radius: 12px;
+    overflow: hidden;
+    background-size: 160% 100%;
+    background-position: calc(50% + var(--d) * 60%) 50%;
+  }
+
+  .art-0 {
+    background-image:
+      repeating-linear-gradient(0deg, var(--lavender) 0 14px, transparent 14px 28px),
+      linear-gradient(var(--pink), var(--peach));
+  }
+
+  .art-1 {
+    background-image: conic-gradient(from 90deg, var(--pink), var(--lavender), var(--mint), var(--peach), var(--pink));
+  }
+
+  .art-2 {
+    background-image:
+      radial-gradient(circle at 30% 40%, var(--mint) 0 20%, transparent 21%),
+      radial-gradient(circle at 70% 60%, var(--peach) 0 26%, transparent 27%),
+      linear-gradient(var(--chrome), var(--line));
+  }
+
+  .art-3 {
+    background-image: repeating-conic-gradient(var(--lavender) 0 25%, var(--surface) 0 50%);
+    background-size: 32px 32px;
+  }
+
+  .art-4 {
+    background-image:
+      radial-gradient(circle, var(--pink) 1.5px, transparent 2px), linear-gradient(135deg, var(--fg), var(--lavender));
+    background-size:
+      12px 12px,
+      100% 100%;
+  }
+
+  .art-5 {
+    background-image: radial-gradient(circle at 50% 50%, var(--bg) 0 30%, var(--mint) 31% 45%, var(--pink) 46%);
+  }
+
+  /* Deck: cards fly in from every edge, land in a pile and fan out */
+  .deck {
+    height: 320svh;
+  }
+
+  .deck .stage {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-items: center;
+    padding-top: 12svh;
+    perspective: 1100px;
+  }
+
+  .deck-title {
+    text-align: center;
+    opacity: calc(var(--p) * 5);
+  }
+
+  .pile {
+    position: relative;
+    justify-self: center;
+    width: clamp(140px, 16cqw, 200px);
+    aspect-ratio: 5 / 7;
+  }
+
+  .playing {
+    --e0: clamp(0, (var(--p) - var(--k) * 0.05) / 0.28, 1);
+    --e: calc(1 - (1 - var(--e0)) * (1 - var(--e0)) * (1 - var(--e0)));
+    --f0: clamp(0, (var(--p) - 0.62) / 0.26, 1);
+    --f: calc(var(--f0) * var(--f0) * (3 - 2 * var(--f0)));
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 20px 40px -20px color-mix(in oklab, var(--fg) 40%, transparent);
+    color: var(--c);
+    transform-origin: 50% 180%;
+    transform: translate(calc((1 - var(--e)) * var(--fx) * 1cqw), calc((1 - var(--e)) * var(--fy) * 1svh))
+      rotate(
+        calc(
+          (1 - var(--e)) * var(--fr) * 1deg + var(--f) * (var(--k) - 3.5) * 12deg + (1 - var(--f)) * (var(--k) - 3.5) *
+            2deg
+        )
+      )
+      rotateX(calc((1 - var(--e)) * 70deg)) translateY(calc(var(--f) * -3svh));
+  }
+
+  .corner {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    font-size: 1rem;
+  }
+
+  .glyph {
+    font-size: clamp(3rem, 6cqw, 4.5rem);
+  }
+
+  .word {
+    position: absolute;
+    bottom: 12px;
+    color: var(--fg);
+    font-size: 0.875rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* Speed: two lines of text move in opposite directions and lean with the scroll speed */
+  .speed {
+    height: 240svh;
+  }
+
+  .speed .stage {
+    display: grid;
+    align-content: center;
+    gap: 2svh;
+  }
+
+  .line {
+    font-size: clamp(3rem, 14cqw, 12rem);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    will-change: transform;
+  }
+
+  .line-a {
+    color: var(--fg);
+    transform: translateX(calc(var(--p) * -40% + 5%)) skewX(calc(var(--v) * -14deg));
+  }
+
+  .line-b {
+    color: transparent;
+    -webkit-text-stroke: 2px var(--lavender);
+    transform: translateX(calc(var(--p) * 40% - 50%)) skewX(calc(var(--v) * 14deg));
+  }
+
+  .speed-note {
+    justify-self: center;
+    max-width: 32ch;
+    color: var(--muted);
+    text-align: center;
+    rotate: calc(var(--v) * 4deg);
+  }
+
+  /* Finale: a circle grows out of the middle and covers everything */
+  .finale {
+    height: 260svh;
+  }
+
+  .finale .stage {
+    display: grid;
+    place-items: center;
+  }
+
+  .ring-note {
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    font-size: 0.8125rem;
+    opacity: calc(var(--p) * 6 - 1);
+  }
+
+  .reveal {
+    --r: calc(clamp(0, (var(--p) - 0.5) / 0.38, 1) * 75%);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 16px;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 120%, var(--lavender), var(--pink) 70%);
+    color: var(--bg);
+    text-align: center;
+    clip-path: circle(var(--r) at 50% 50%);
+  }
+
+  .reveal h3 {
+    font-size: clamp(3rem, 12cqw, 9rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+    scale: calc(0.6 + clamp(0, (var(--p) - 0.5) / 0.4, 1) * 0.4);
+  }
+
+  .reveal p {
+    max-width: 36ch;
+  }
+
+  .reveal a {
+    margin-top: 8px;
+    color: var(--bg);
+    text-decoration-color: var(--bg);
+  }
+</style>

@@ -48,6 +48,12 @@ const prepare: Record<string, (page: Page, demo: Locator) => Promise<ShotTarget>
     await drag(page, canvas, [0.6, 0.05], [0.8, 0.15]);
     await page.waitForTimeout(6000);
   },
+  // Lands in the middle of the facts section, where the points are a torus knot
+  scroll: async (page, demo) => {
+    await page.mouse.wheel(0, 3200);
+    await page.waitForTimeout(2500);
+    return demo.locator('.facts .stage');
+  },
   sprengskisse: async (page, demo) => {
     await page.mouse.wheel(0, 900);
     await page.waitForTimeout(1500);
