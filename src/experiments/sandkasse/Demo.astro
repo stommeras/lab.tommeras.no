@@ -1,0 +1,281 @@
+---
+import { H, W } from './sandbox';
+
+const defaultDelay = 1;
+---
+
+<div class="demo">
+  <canvas
+    class="canvas"
+    width={W}
+    height={H}
+    role="img"
+    aria-label="Sandkasse sett ovenfra, med farger og høydekurver projisert på sanden"
+  ></canvas>
+  <div class="controls">
+    <div class="button-group" role="group" aria-label="Verktøy">
+      <button type="button" class="button tool-button" data-tool="raise" aria-pressed="true">
+        Fyll
+      </button>
+      <button type="button" class="button tool-button" data-tool="lower" aria-pressed="false">
+        Grav
+      </button>
+      <button type="button" class="button new-button">
+        Ny sandkasse
+      </button>
+    </div>
+    <div class="delay">
+      <label class="delay-label" for="sandkasse-delay">
+        Forsinkelse
+      </label>
+      <input type="range" id="sandkasse-delay" class="delay-input" min="0" max="3" step="0.25" value={defaultDelay} />
+      <output class="delay-value" for="sandkasse-delay">
+        {defaultDelay} s
+      </output>
+    </div>
+  </div>
+  <p class="hint">Dra på sanden for å fylle på eller grave. Hold Shift for å bytte verktøy mens du drar.</p>
+</div>
+
+<script>
+  import { brush, dunes, H, projectorColor, slump, W } from './sandbox';
+
+  const BRUSH_RADIUS = 10;
+  // Height per second in the middle of the brush
+  const BRUSH_RATE = 0.5;
+  // How fast the projected colors fade to a new scan, in milliseconds
+  const FADE_MS = 400;
+  // Below this much moved sand per frame, the sand has settled
+  const SETTLED = 1e-4;
+  // How strongly a slope lights up or darkens, as if the room light comes from the top left
+  const SHADE = 14;
+  // Height between two contour lines
+  const CONTOUR = 0.05;
+  // The sand's own color, which the projected light falls on
+  const SAND = [1, 0.96, 0.88];
+
+  const canvas = document.querySelector<HTMLCanvasElement>('.demo .canvas')!;
+  const toolButtons = document.querySelectorAll<HTMLButtonElement>('.demo .tool-button');
+  const newButton = document.querySelector<HTMLButtonElement>('.demo .new-button')!;
+  const delayInput = document.querySelector<HTMLInputElement>('.demo .delay-input')!;
+  const delayValue = document.querySelector<HTMLOutputElement>('.demo .delay-value')!;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(W, H);
+
+  // The real sand, the depth camera's last scan of it, and the heights the projector paints colors for
+  let heights = dunes();
+  const scan = heights.slice();
+  const projected = heights.slice();
+  const scratch = new Float32Array(W * H);
+  const palette = Array.from({ length: 256 }, (_, i) => projectorColor(i / 255));
+
+  let tool: 'raise' | 'lower' = 'raise';
+  let pointer: { id: number; x: number; y: number; invert: boolean } | undefined;
+  // When the camera takes its next scan. Set by the first change after a scan, so the colors always lag by the delay
+  let scanDue: number | undefined;
+  let frameRequest: number | undefined;
+  let lastFrame: number | undefined;
+
+  function render() {
+    const { data } = image;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        // The shading follows the real sand at once, since it's the room light on the sand, not the projector
+        const slope =
+          heights[x < W - 1 ? i + 1 : i]! -
+          heights[x > 0 ? i - 1 : i]! +
+          heights[y < H - 1 ? i + W : i]! -
+          heights[y > 0 ? i - W : i]!;
+        let light = Math.min(1.25, Math.max(0.4, 0.85 + SHADE * slope));
+        const band = Math.floor(projected[i]! / CONTOUR);
+        const contour =
+          (x < W - 1 && Math.floor(projected[i + 1]! / CONTOUR) !== band) ||
+          (y < H - 1 && Math.floor(projected[i + W]! / CONTOUR) !== band);
+        if (contour) light *= 0.45;
+        const color = palette[Math.round(Math.min(1, Math.max(0, projected[i]!)) * 255)]!;
+        data[i * 4] = color[0] * SAND[0]! * light;
+        data[i * 4 + 1] = color[1] * SAND[1]! * light;
+        data[i * 4 + 2] = color[2] * SAND[2]! * light;
+        data[i * 4 + 3] = 255;
+      }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  function changed(now: number) {
+    scanDue ??= now + Number(delayInput.value) * 1000;
+    start();
+  }
+
+  function frame(now: number) {
+    const dt = Math.min(100, now - (lastFrame ?? now));
+    lastFrame = now;
+    let busy = false;
+
+    if (pointer) {
+      const lower = (tool === 'lower') !== pointer.invert;
+      brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, ((lower ? -1 : 1) * BRUSH_RATE * dt) / 1000);
+      changed(now);
+      busy = true;
+    }
+    if (slump(heights, scratch) + slump(heights, scratch) > SETTLED) {
+      changed(now);
+      busy = true;
+    }
+    if (scanDue !== undefined && now >= scanDue) {
+      scan.set(heights);
+      scanDue = undefined;
+    }
+    busy ||= scanDue !== undefined;
+
+    // With reduced motion the colors jump to the new scan instead of fading
+    const fade = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / FADE_MS);
+    let gap = 0;
+    for (let i = 0; i < projected.length; i++) {
+      projected[i]! += (scan[i]! - projected[i]!) * fade;
+      gap = Math.max(gap, Math.abs(scan[i]! - projected[i]!));
+    }
+    if (gap > 1e-3) busy = true;
+    else projected.set(scan);
+
+    render();
+    // The loop stops when nothing moves, so the page is idle until the visitor touches the sand again
+    frameRequest = busy ? requestAnimationFrame(frame) : undefined;
+    if (!busy) lastFrame = undefined;
+  }
+
+  function start() {
+    frameRequest ??= requestAnimationFrame(frame);
+  }
+
+  // getBoundingClientRect includes the border, so step past it with clientLeft and scale by the size inside it
+  function toCell(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left - canvas.clientLeft) / (rect.width - 2 * canvas.clientLeft)) * W,
+      y: ((event.clientY - rect.top - canvas.clientTop) / (rect.height - 2 * canvas.clientTop)) * H,
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (pointer || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    pointer = { id: event.pointerId, invert: event.shiftKey, ...toCell(event) };
+    start();
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== pointer?.id) return;
+    pointer = { ...pointer, invert: event.shiftKey, ...toCell(event) };
+  });
+  const stop = (event: PointerEvent) => {
+    if (event.pointerId === pointer?.id) pointer = undefined;
+  };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+
+  for (const button of toolButtons)
+    button.addEventListener('click', () => {
+      tool = button.dataset.tool as typeof tool;
+      for (const other of toolButtons) other.setAttribute('aria-pressed', String(other === button));
+    });
+
+  newButton.addEventListener('click', () => {
+    heights = dunes();
+    changed(performance.now());
+  });
+
+  function updateDelay() {
+    delayValue.textContent = `${delayInput.value.replace('.', ',')} s`;
+  }
+  delayInput.addEventListener('input', updateDelay);
+  // A browser can restore the slider's value on a reload, so match the text to it
+  updateDelay();
+
+  render();
+</script>
+
+<style>
+  .demo {
+    margin: 32px 0 48px;
+  }
+
+  .canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 2px solid var(--pink);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .button-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Matches the buttons in livets-spill/Demo.astro */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg);
+    cursor: pointer;
+  }
+
+  .button:hover {
+    border-color: var(--pink);
+  }
+
+  .button[aria-pressed='true'] {
+    border-color: var(--pink);
+    box-shadow: inset 0 0 0 1px var(--pink);
+  }
+
+  .delay {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .delay-input {
+    flex: 1 1 160px;
+    min-width: 0;
+    max-width: 240px;
+    min-height: 44px;
+    accent-color: var(--pink);
+    cursor: pointer;
+  }
+
+  .delay-label,
+  .delay-value,
+  .hint {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .delay-value {
+    min-width: 6ch;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hint {
+    margin: 16px 0 0;
+  }
+</style>
