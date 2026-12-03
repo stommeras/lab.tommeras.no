@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { brush, dunes, H, projectorColor, SEA_LEVEL, slump, stroke, W } from './sandbox';
+import { brush, dunes, H, projectorColor, SEA_LEVEL, slumpMaxChange, strokeAfter, W } from './sandbox';
 
 const sum = (heights: Float32Array) => heights.reduce((total, h) => total + h, 0);
 
@@ -9,7 +9,7 @@ test('a pile slumps without losing sand', () => {
   const before = sum(heights);
   const peak = Math.max(...heights);
   const scratch = new Float32Array(W * H);
-  for (let i = 0; i < 200; i++) slump(heights, scratch);
+  for (let i = 0; i < 200; i++) slumpMaxChange(heights, scratch);
   expect(sum(heights)).toBeCloseTo(before, 2);
   expect(Math.max(...heights)).toBeLessThan(peak);
 });
@@ -18,18 +18,18 @@ test('new dunes hold still, and a dug pit settles', () => {
   const scratch = new Float32Array(W * H);
   for (let s = 0; s < 2; s++) {
     const heights = dunes();
-    expect(slump(heights, scratch)).toBe(0);
+    expect(slumpMaxChange(heights, scratch)).toBe(0);
     brush(heights, W / 2, H / 2, 12, -0.5);
+    const PASSES_IN_8_SECONDS = 2 * 60 * 8;
     let passes = 0;
-    // The demo runs two passes a frame, so 1000 passes is about 8 seconds at 60 frames a second
-    while (passes < 1000 && slump(heights, scratch) > 1e-4) passes++;
-    expect(passes).toBeLessThan(1000);
+    while (passes < PASSES_IN_8_SECONDS && slumpMaxChange(heights, scratch) > 1e-4) passes++;
+    expect(passes).toBeLessThan(PASSES_IN_8_SECONDS);
   }
 });
 
-test('a fast stroke digs an even furrow without gaps', () => {
+test('a fast strokeAfter digs an even furrow without gaps', () => {
   const heights = new Float32Array(W * H).fill(0.5);
-  stroke(heights, { x: 20, y: 75 }, { x: 220, y: 75 }, 12, -0.025);
+  strokeAfter(heights, { x: 20, y: 75 }, { x: 220, y: 75 }, 12, -0.025);
   const depths = Array.from({ length: 160 }, (_, k) => 0.5 - heights[75 * W + 40 + k]!);
   expect(Math.min(...depths)).toBeGreaterThan(0.9 * Math.max(...depths));
 });

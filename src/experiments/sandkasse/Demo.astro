@@ -2,15 +2,14 @@
 import { H, W } from './sandbox';
 
 const defaultDelay = 1;
-// Pixels per sand cell on each axis, enough for sharp contour lines on a high-density screen at the page's width
-const scale = 4;
+const PIXELS_PER_CELL = 4;
 ---
 
 <div class="demo">
   <canvas
     class="canvas"
-    width={W * scale}
-    height={H * scale}
+    width={W * PIXELS_PER_CELL}
+    height={H * PIXELS_PER_CELL}
     role="img"
     aria-label="Sandkasse sett ovenfra, med farger og høydekurver projisert på sanden"
   ></canvas>
@@ -40,23 +39,17 @@ const scale = 4;
 </div>
 
 <script>
-  import { brush, dunes, H, projectorColor, slump, stroke, W } from './sandbox';
+  import { brush, dunes, H, projectorColor, slumpMaxChange, strokeAfter, W } from './sandbox';
 
   const BRUSH_RADIUS = 12;
-  // Height per second in the middle of the brush, enough to raise a hill from the bottom to the top in under a second
-  const BRUSH_RATE = 1.5;
-  // Height per stamp when dragging. Stamps overlap about four deep, so one swipe digs or fills about 0.1, two contour steps
-  const STROKE_DEPTH = 0.025;
-  // How fast the projected colors fade to a new scan, in milliseconds
+  const BRUSH_HEIGHT_PER_SECOND = 1.5;
+  const STROKE_HEIGHT_PER_STAMP = 0.025;
   const FADE_MS = 400;
-  // When no cell changes more than this in a frame, the sand has settled. One palette step is 1/255
-  const SETTLED = 1e-4;
-  // How strongly a slope lights up or darkens, as if the room light comes from the top left
-  const SHADE = 14;
-  // Height between two contour lines
-  const CONTOUR = 0.05;
-  // The sand's own color, which the projected light falls on
-  const SAND = [1, 0.96, 0.88];
+  const SETTLED_THRESHOLD = 1e-4;
+  const SLOPE_SHADE_STRENGTH = 14;
+  const CONTOUR_STEP = 0.05;
+  const CONTOUR_LINE_WIDTH = 2.4;
+  const SAND_TINT = [1, 0.96, 0.88];
 
   const canvas = document.querySelector<HTMLCanvasElement>('.demo .canvas')!;
   const toolButtons = document.querySelectorAll<HTMLButtonElement>('.demo .tool-button');
@@ -69,7 +62,6 @@ const scale = 4;
   const cellCtx = cellCanvas.getContext('2d')!;
   const cells = cellCtx.createImageData(W, H);
   const light = new Float32Array(W * H);
-  // The corners of a marching square, in cells from its top left, clockwise
   const CORNERS = [
     [0, 0],
     [1, 0],
@@ -78,32 +70,26 @@ const scale = 4;
   ] as const;
   ctx.imageSmoothingQuality = 'high';
   ctx.strokeStyle = 'rgb(0 0 0 / 0.45)';
-  // In canvas pixels. The canvas is shown at about 760 CSS pixels wide, so this is close to 2 CSS pixels
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = CONTOUR_LINE_WIDTH;
 
-  // The real sand, the depth camera's last scan of it, and the heights the projector paints colors for
   let heights = dunes();
   const scan = heights.slice();
   const projected = heights.slice();
   const scratch = new Float32Array(W * H);
-  // 256 projector colors as r, g, b in a row, already tinted by the sand they fall on
-  const palette = Float32Array.from(
+  const tintedPalette = Float32Array.from(
     { length: 256 * 3 },
-    (_, k) => projectorColor(Math.floor(k / 3) / 255)[k % 3]! * SAND[k % 3]!,
+    (_, k) => projectorColor(Math.floor(k / 3) / 255)[k % 3]! * SAND_TINT[k % 3]!,
   );
 
   let tool: 'raise' | 'lower' = 'raise';
   let pointer: { id: number; x: number; y: number; invert: boolean } | undefined;
 
-  // 1 to fill and -1 to dig, with Shift held during the drag switching them
   const direction = () => ((tool === 'lower') !== pointer?.invert ? -1 : 1);
-  // When the camera takes its next scan, or undefined when the scan matches the sand
   let scanDue: number | undefined;
   let frameRequest: number | undefined;
   let lastFrame: number | undefined;
 
-  function render() {
-    // The shading follows the real sand at once, since it's the room light on the sand, not the projector
+  function shadeFromRealSand() {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
@@ -112,39 +98,37 @@ const scale = 4;
           heights[x > 0 ? i - 1 : i]! +
           heights[y < H - 1 ? i + W : i]! -
           heights[y > 0 ? i - W : i]!;
-        light[i] = Math.min(1.25, Math.max(0.4, 0.85 + SHADE * slope));
+        light[i] = Math.min(1.25, Math.max(0.4, 0.85 + SLOPE_SHADE_STRENGTH * slope));
       }
+  }
 
-    // One pixel per cell, which drawImage scales up with smoothing on the GPU
+  function render() {
+    shadeFromRealSand();
     const { data } = cells;
     for (let i = 0; i < W * H; i++) {
       const color = Math.round(Math.min(1, Math.max(0, projected[i]!)) * 255) * 3;
-      data[i * 4] = palette[color]! * light[i]!;
-      data[i * 4 + 1] = palette[color + 1]! * light[i]!;
-      data[i * 4 + 2] = palette[color + 2]! * light[i]!;
+      data[i * 4] = tintedPalette[color]! * light[i]!;
+      data[i * 4 + 1] = tintedPalette[color + 1]! * light[i]!;
+      data[i * 4 + 2] = tintedPalette[color + 2]! * light[i]!;
       data[i * 4 + 3] = 255;
     }
     cellCtx.putImageData(cells, 0, 0);
     ctx.drawImage(cellCanvas, 0, 0, canvas.width, canvas.height);
-    ctx.stroke(contours());
+    ctx.stroke(marchingSquaresContours());
   }
 
-  // The contour lines as vector paths, so the canvas draws them smooth at any size. Marching squares: each square
-  // between four cell centers gets a segment for every contour height its corners lie on both sides of
-  function contours() {
+  function marchingSquaresContours() {
     const path = new Path2D();
-    // A cell's center in canvas pixels, which is where drawImage puts its color
     const sx = canvas.width / W;
     const sy = canvas.height / H;
     for (let y = 0; y < H - 1; y++)
       for (let x = 0; x < W - 1; x++) {
         const i = y * W + x;
-        // Corners clockwise from the top left, and the edges after the corner they start at
         const v = [projected[i]!, projected[i + 1]!, projected[i + W + 1]!, projected[i + W]!];
         const lowest = Math.min(...v);
         const highest = Math.max(...v);
-        for (let k = Math.floor(lowest / CONTOUR) + 1; k * CONTOUR <= highest; k++) {
-          const level = k * CONTOUR;
+        for (let k = Math.floor(lowest / CONTOUR_STEP) + 1; k * CONTOUR_STEP <= highest; k++) {
+          const level = k * CONTOUR_STEP;
           const points: [number, number][] = [];
           for (let e = 0; e < 4; e++) {
             const v0 = v[e]!;
@@ -153,23 +137,33 @@ const scale = 4;
             const t = (level - v0) / (v1 - v0);
             const [x0, y0] = CORNERS[e]!;
             const [x1, y1] = CORNERS[(e + 1) % 4]!;
+            // + 0.5 is the cell's center, which is where drawImage puts its color
             points.push([(x + 0.5 + x0 + (x1 - x0) * t) * sx, (y + 0.5 + y0 + (y1 - y0) * t) * sy]);
           }
-          // Two crossings make one segment. Four, at a saddle, make two, and either pairing is a fair guess
-          for (let p = 0; p + 1 < points.length; p += 2) {
-            path.moveTo(...points[p]!);
-            path.lineTo(...points[p + 1]!);
-          }
+          pairCrossings(path, points);
         }
       }
     return path;
   }
 
-  // The visitor's own changes push the scan back, so the colors update one delay after they stop. Sand that slumps on
-  // its own only asks for a scan when none is waiting
-  function changed(now: number, byVisitor: boolean) {
-    const due = now + Number(delayInput.value) * 1000;
-    scanDue = byVisitor ? due : (scanDue ?? due);
+  function pairCrossings(path: Path2D, points: [number, number][]) {
+    for (let p = 0; p + 1 < points.length; p += 2) {
+      path.moveTo(...points[p]!);
+      path.lineTo(...points[p + 1]!);
+    }
+  }
+
+  function scanAfterDelay(now: number) {
+    return now + Number(delayInput.value) * 1000;
+  }
+
+  function postponeScan(now: number) {
+    scanDue = scanAfterDelay(now);
+    start();
+  }
+
+  function requestScan(now: number) {
+    scanDue ??= scanAfterDelay(now);
     start();
   }
 
@@ -179,12 +173,12 @@ const scale = 4;
     let busy = false;
 
     if (pointer) {
-      brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, (direction() * BRUSH_RATE * dt) / 1000);
-      changed(now, true);
+      brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, (direction() * BRUSH_HEIGHT_PER_SECOND * dt) / 1000);
+      postponeScan(now);
       busy = true;
     }
-    if (slump(heights, scratch) + slump(heights, scratch) > SETTLED) {
-      changed(now, false);
+    if (slumpMaxChange(heights, scratch) + slumpMaxChange(heights, scratch) > SETTLED_THRESHOLD) {
+      requestScan(now);
       busy = true;
     }
     if (scanDue !== undefined && now >= scanDue) {
@@ -193,7 +187,6 @@ const scale = 4;
     }
     busy ||= scanDue !== undefined;
 
-    // With reduced motion the colors jump to the new scan instead of fading
     const fade = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / FADE_MS);
     let gap = 0;
     for (let i = 0; i < projected.length; i++) {
@@ -204,7 +197,6 @@ const scale = 4;
     else projected.set(scan);
 
     render();
-    // The loop stops when nothing moves, so the page is idle until the visitor touches the sand again
     frameRequest = busy ? requestAnimationFrame(frame) : undefined;
     if (!busy) lastFrame = undefined;
   }
@@ -232,16 +224,15 @@ const scale = 4;
     if (event.pointerId !== pointer?.id) return;
     const to = toCell(event);
     pointer = { ...pointer, invert: event.shiftKey };
-    stroke(heights, pointer, to, BRUSH_RADIUS, direction() * STROKE_DEPTH);
+    strokeAfter(heights, pointer, to, BRUSH_RADIUS, direction() * STROKE_HEIGHT_PER_STAMP);
     pointer = { ...pointer, ...to };
-    changed(performance.now(), true);
+    postponeScan(performance.now());
   });
   const stop = (event: PointerEvent) => {
     if (event.pointerId === pointer?.id) pointer = undefined;
   };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
-  // Shift switches the tool at once, also while the pointer holds still
   const shift = (event: KeyboardEvent) => {
     if (pointer && event.key === 'Shift') pointer = { ...pointer, invert: event.shiftKey };
   };
@@ -256,7 +247,7 @@ const scale = 4;
 
   newButton.addEventListener('click', () => {
     heights = dunes();
-    changed(performance.now(), true);
+    postponeScan(performance.now());
   });
 
   function updateDelay() {
@@ -297,7 +288,6 @@ const scale = 4;
     gap: 8px;
   }
 
-  /* Matches the buttons in livets-spill/Demo.astro */
   .button {
     display: inline-flex;
     align-items: center;
