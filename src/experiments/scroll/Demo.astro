@@ -16,7 +16,7 @@ const facts = [
   },
   {
     title: 'Én draw call',
-    text: 'Alle punktene er ett THREE.Points. GPU-en flytter dem, og JavaScript sender bare ett tall per frame.',
+    text: 'Alle punktene er ett THREE.Points. GPU-en flytter dem, og JavaScript sender bare noen få tall per frame.',
   },
   {
     title: 'Litt kaos på veien',
@@ -28,7 +28,7 @@ const tricks = [
   ['position: sticky', 'Hver seksjon er en høy boks med en scene som står fast mens du scroller gjennom den.'],
   ['--p', 'Én custom property fra 0 til 1 per seksjon. CSS regner ut resten med calc() og clamp().'],
   ['lerp', 'Verdien glir etter scrollen i stedet for å hoppe, så alt får litt treghet.'],
-  ['preserve-3d', 'Kortene roterer i ekte 3D. Jo lenger fra midten, jo mer vender de seg bort.'],
+  ['preserve-3d', 'Bokstavene i tittelen har hver sin dybde, så de flyr fra hverandre i ekte 3D.'],
   ['ShaderMaterial', 'Formene blandes i vertex shaderen. JavaScript rører aldri ett eneste punkt.'],
   ['clip-path', 'Sirkelen på slutten vokser med scrollen og avslører det som ligger under.'],
 ];
@@ -223,6 +223,7 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
   const pointerTarget = { x: 0, y: 0 };
   let activeShown = -1;
   let countShown = -1;
+  let morphShown = 0;
   let gl: Awaited<ReturnType<typeof loadGL>> | undefined;
 
   window.addEventListener('pointermove', (event) => {
@@ -231,8 +232,9 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
   });
 
   function frame(now: number) {
-    // Capped, so a frame after a background tab doesn't count as one long step
-    const dt = Math.min(now - last, 100);
+    // Capped, so a frame after a background tab doesn't count as one long step. The first frame after a restart can
+    // be stamped before last, and a negative step would push every value away from its target
+    const dt = clamp(now - last, 0, 100);
     last = now;
     const k = 1 - Math.exp(-dt / 110);
     const y = scrollY;
@@ -281,7 +283,10 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
     const u = progress[active] * steps;
     const step = Math.min(Math.floor(u), Math.max(steps - 1, 0));
     const morph = steps ? from + step + smoothstep(0.05, 0.65, u - step) : from;
-    gl?.render(now / 1000, morph, progress, pointer);
+    // Smoothed too, because the active section follows the raw scroll. A jump, like the link back to the top, would
+    // otherwise snap the points straight to the new shape
+    morphShown += (morph - morphShown) * k;
+    gl?.render(now / 1000, morphShown, progress, pointer);
   }
 
   async function loadGL() {
@@ -479,6 +484,7 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
   `;
 
   function start() {
+    if (root.classList.contains('on')) return;
     root.classList.add('on');
     measure();
     new ResizeObserver(measure).observe(show);
@@ -487,7 +493,9 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
 
     let loading: Promise<unknown> | undefined;
     // Runs only while the show is on screen. Three.js loads the first time it is.
-    new IntersectionObserver(([entry]) => {
+    // A batch can hold several entries for the show, and the last one is the current state
+    new IntersectionObserver((entries) => {
+      const entry = entries.at(-1)!;
       cancelAnimationFrame(raf);
       if (!entry.isIntersecting) return;
       last = performance.now();
@@ -505,8 +513,11 @@ const marquee = (text: string) => Array.from({ length: 6 }, () => text).join(' �
   }
   let raf = 0;
 
-  if (reduce.matches) root.querySelector('.gate button')!.addEventListener('click', start, { once: true });
-  else start();
+  if (reduce.matches) {
+    root.querySelector('.gate button')!.addEventListener('click', start, { once: true });
+    // Turning reduced motion off makes the CSS show the show, so it has to run too
+    reduce.addEventListener('change', () => reduce.matches || start());
+  } else start();
 </script>
 
 <style>
