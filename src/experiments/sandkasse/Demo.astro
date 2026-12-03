@@ -40,11 +40,13 @@ const scale = 4;
 </div>
 
 <script>
-  import { brush, dunes, H, projectorColor, slump, W } from './sandbox';
+  import { brush, dunes, H, projectorColor, slump, stroke, W } from './sandbox';
 
   const BRUSH_RADIUS = 12;
   // Height per second in the middle of the brush, enough to raise a hill from the bottom to the top in under a second
   const BRUSH_RATE = 1.5;
+  // Height per stamp when dragging. Stamps overlap about four deep, so one swipe digs or fills about 0.1, two contour steps
+  const STROKE_DEPTH = 0.025;
   // How fast the projected colors fade to a new scan, in milliseconds
   const FADE_MS = 400;
   // When no cell changes more than this in a frame, the sand has settled. One palette step is 1/255
@@ -92,6 +94,9 @@ const scale = 4;
 
   let tool: 'raise' | 'lower' = 'raise';
   let pointer: { id: number; x: number; y: number; invert: boolean } | undefined;
+
+  // 1 to fill and -1 to dig, with Shift held during the drag switching them
+  const direction = () => ((tool === 'lower') !== pointer?.invert ? -1 : 1);
   // When the camera takes its next scan, or undefined when the scan matches the sand
   let scanDue: number | undefined;
   let frameRequest: number | undefined;
@@ -174,8 +179,7 @@ const scale = 4;
     let busy = false;
 
     if (pointer) {
-      const lower = (tool === 'lower') !== pointer.invert;
-      brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, ((lower ? -1 : 1) * BRUSH_RATE * dt) / 1000);
+      brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, (direction() * BRUSH_RATE * dt) / 1000);
       changed(now, true);
       busy = true;
     }
@@ -226,7 +230,11 @@ const scale = 4;
   });
   canvas.addEventListener('pointermove', (event) => {
     if (event.pointerId !== pointer?.id) return;
-    pointer = { ...pointer, invert: event.shiftKey, ...toCell(event) };
+    const to = toCell(event);
+    pointer = { ...pointer, invert: event.shiftKey };
+    stroke(heights, pointer, to, BRUSH_RADIUS, direction() * STROKE_DEPTH);
+    pointer = { ...pointer, ...to };
+    changed(performance.now(), true);
   });
   const stop = (event: PointerEvent) => {
     if (event.pointerId === pointer?.id) pointer = undefined;

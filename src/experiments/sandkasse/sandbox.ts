@@ -61,6 +61,20 @@ export function brush(heights: Float32Array, cx: number, cy: number, radius: num
     }
 }
 
+// Brushes along the line from one point to another, with stamps a quarter of the radius apart, so a fast drag leaves an
+// even furrow or ridge instead of separate circles. The stamp at `from` is left out, since the previous call made it
+export function stroke(
+  heights: Float32Array,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  radius: number,
+  amount: number,
+) {
+  const stamps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (radius / 4));
+  for (let s = 1; s <= stamps; s++)
+    brush(heights, from.x + ((to.x - from.x) * s) / stamps, from.y + ((to.y - from.y) * s) / stamps, radius, amount);
+}
+
 // One pass of sand sliding from each cell to its lower neighbors where the slope is steeper than REPOSE. Moves the same
 // amount out of one cell as into the other, so the volume stays the same. Returns the largest change to one cell. A sum
 // over the whole map stays above any threshold for a long time, from thousands of flows too small to see

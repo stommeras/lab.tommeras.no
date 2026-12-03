@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { brush, dunes, H, projectorColor, SEA_LEVEL, slump, W } from './sandbox';
+import { brush, dunes, H, projectorColor, SEA_LEVEL, slump, stroke, W } from './sandbox';
 
 const sum = (heights: Float32Array) => heights.reduce((total, h) => total + h, 0);
 
@@ -25,6 +25,13 @@ test('new dunes hold still, and a dug pit settles', () => {
     while (passes < 1000 && slump(heights, scratch) > 1e-4) passes++;
     expect(passes).toBeLessThan(1000);
   }
+});
+
+test('a fast stroke digs an even furrow without gaps', () => {
+  const heights = new Float32Array(W * H).fill(0.5);
+  stroke(heights, { x: 20, y: 75 }, { x: 220, y: 75 }, 12, -0.025);
+  const depths = Array.from({ length: 160 }, (_, k) => 0.5 - heights[75 * W + 40 + k]!);
+  expect(Math.min(...depths)).toBeGreaterThan(0.9 * Math.max(...depths));
 });
 
 test('a brush keeps heights between 0 and 1', () => {
