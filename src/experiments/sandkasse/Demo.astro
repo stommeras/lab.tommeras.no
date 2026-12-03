@@ -2,13 +2,15 @@
 import { H, W } from './sandbox';
 
 const defaultDelay = 1;
+// Pixels per sand cell on each axis, enough for sharp contour lines on a high-density screen at the page's width
+const scale = 4;
 ---
 
 <div class="demo">
   <canvas
     class="canvas"
-    width={W}
-    height={H}
+    width={W * scale}
+    height={H * scale}
     role="img"
     aria-label="Sandkasse sett ovenfra, med farger og høydekurver projisert på sanden"
   ></canvas>
@@ -61,50 +63,107 @@ const defaultDelay = 1;
   const delayValue = document.querySelector<HTMLOutputElement>('.demo .delay-value')!;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(W, H);
+  const cellCanvas = new OffscreenCanvas(W, H);
+  const cellCtx = cellCanvas.getContext('2d')!;
+  const cells = cellCtx.createImageData(W, H);
+  const light = new Float32Array(W * H);
+  // The corners of a marching square, in cells from its top left, clockwise
+  const CORNERS = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ] as const;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.strokeStyle = 'rgb(0 0 0 / 0.45)';
+  ctx.lineWidth = 1.2;
 
   // The real sand, the depth camera's last scan of it, and the heights the projector paints colors for
   let heights = dunes();
   const scan = heights.slice();
   const projected = heights.slice();
   const scratch = new Float32Array(W * H);
-  const palette = Array.from({ length: 256 }, (_, i) => projectorColor(i / 255));
+  // 256 projector colors as r, g, b in a row, already tinted by the sand they fall on
+  const palette = Float32Array.from(
+    { length: 256 * 3 },
+    (_, k) => projectorColor(Math.floor(k / 3) / 255)[k % 3]! * SAND[k % 3]!,
+  );
 
   let tool: 'raise' | 'lower' = 'raise';
   let pointer: { id: number; x: number; y: number; invert: boolean } | undefined;
-  // When the camera takes its next scan. Set by the first change after a scan, so the colors always lag by the delay
+  // When the camera takes its next scan, or undefined when the scan matches the sand
   let scanDue: number | undefined;
   let frameRequest: number | undefined;
   let lastFrame: number | undefined;
 
   function render() {
-    const { data } = image;
+    // The shading follows the real sand at once, since it's the room light on the sand, not the projector
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
-        // The shading follows the real sand at once, since it's the room light on the sand, not the projector
         const slope =
           heights[x < W - 1 ? i + 1 : i]! -
           heights[x > 0 ? i - 1 : i]! +
           heights[y < H - 1 ? i + W : i]! -
           heights[y > 0 ? i - W : i]!;
-        let light = Math.min(1.25, Math.max(0.4, 0.85 + SHADE * slope));
-        const band = Math.floor(projected[i]! / CONTOUR);
-        const contour =
-          (x < W - 1 && Math.floor(projected[i + 1]! / CONTOUR) !== band) ||
-          (y < H - 1 && Math.floor(projected[i + W]! / CONTOUR) !== band);
-        if (contour) light *= 0.45;
-        const color = palette[Math.round(Math.min(1, Math.max(0, projected[i]!)) * 255)]!;
-        data[i * 4] = color[0] * SAND[0]! * light;
-        data[i * 4 + 1] = color[1] * SAND[1]! * light;
-        data[i * 4 + 2] = color[2] * SAND[2]! * light;
-        data[i * 4 + 3] = 255;
+        light[i] = Math.min(1.25, Math.max(0.4, 0.85 + SHADE * slope));
       }
-    ctx.putImageData(image, 0, 0);
+
+    // One pixel per cell, which drawImage scales up with smoothing on the GPU
+    const { data } = cells;
+    for (let i = 0; i < W * H; i++) {
+      const color = Math.round(Math.min(1, Math.max(0, projected[i]!)) * 255) * 3;
+      data[i * 4] = palette[color]! * light[i]!;
+      data[i * 4 + 1] = palette[color + 1]! * light[i]!;
+      data[i * 4 + 2] = palette[color + 2]! * light[i]!;
+      data[i * 4 + 3] = 255;
+    }
+    cellCtx.putImageData(cells, 0, 0);
+    ctx.drawImage(cellCanvas, 0, 0, canvas.width, canvas.height);
+    ctx.stroke(contours());
   }
 
-  function changed(now: number) {
-    scanDue ??= now + Number(delayInput.value) * 1000;
+  // The contour lines as vector paths, so the canvas draws them smooth at any size. Marching squares: each square
+  // between four cell centers gets a segment for every contour height its corners lie on both sides of
+  function contours() {
+    const path = new Path2D();
+    // A cell's center in canvas pixels, which is where drawImage puts its color
+    const sx = canvas.width / W;
+    const sy = canvas.height / H;
+    for (let y = 0; y < H - 1; y++)
+      for (let x = 0; x < W - 1; x++) {
+        const i = y * W + x;
+        // Corners clockwise from the top left, and the edges after the corner they start at
+        const v = [projected[i]!, projected[i + 1]!, projected[i + W + 1]!, projected[i + W]!];
+        const lowest = Math.min(...v);
+        const highest = Math.max(...v);
+        for (let k = Math.floor(lowest / CONTOUR) + 1; k * CONTOUR <= highest; k++) {
+          const level = k * CONTOUR;
+          const points: [number, number][] = [];
+          for (let e = 0; e < 4; e++) {
+            const v0 = v[e]!;
+            const v1 = v[(e + 1) % 4]!;
+            if (v0 >= level === v1 >= level) continue;
+            const t = (level - v0) / (v1 - v0);
+            const [x0, y0] = CORNERS[e]!;
+            const [x1, y1] = CORNERS[(e + 1) % 4]!;
+            points.push([(x + 0.5 + x0 + (x1 - x0) * t) * sx, (y + 0.5 + y0 + (y1 - y0) * t) * sy]);
+          }
+          // Two crossings make one segment. Four, at a saddle, make two, and either pairing is a fair guess
+          for (let p = 0; p + 1 < points.length; p += 2) {
+            path.moveTo(...points[p]!);
+            path.lineTo(...points[p + 1]!);
+          }
+        }
+      }
+    return path;
+  }
+
+  // The visitor's own changes push the scan back, so the colors update one delay after they stop. Sand that slumps on
+  // its own only asks for a scan when none is waiting
+  function changed(now: number, byVisitor: boolean) {
+    const due = now + Number(delayInput.value) * 1000;
+    scanDue = byVisitor ? due : (scanDue ?? due);
     start();
   }
 
@@ -116,11 +175,11 @@ const defaultDelay = 1;
     if (pointer) {
       const lower = (tool === 'lower') !== pointer.invert;
       brush(heights, pointer.x, pointer.y, BRUSH_RADIUS, ((lower ? -1 : 1) * BRUSH_RATE * dt) / 1000);
-      changed(now);
+      changed(now, true);
       busy = true;
     }
     if (slump(heights, scratch) + slump(heights, scratch) > SETTLED) {
-      changed(now);
+      changed(now, false);
       busy = true;
     }
     if (scanDue !== undefined && now >= scanDue) {
@@ -182,7 +241,7 @@ const defaultDelay = 1;
 
   newButton.addEventListener('click', () => {
     heights = dunes();
-    changed(performance.now());
+    changed(performance.now(), true);
   });
 
   function updateDelay() {
