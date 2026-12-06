@@ -10,6 +10,7 @@
     "build:wasm:life": "zig build-exe src/experiments/livets-spill/life.zig -target wasm32-freestanding -O ReleaseSmall -fno-entry -rdynamic -femit-bin=src/experiments/livets-spill/life.wasm",
     "test:life": "zig test src/experiments/livets-spill/life.zig",
     "test:tengwar": "bun test src/experiments/tengwar",
+    "test:sandkasse": "bun test src/experiments/sandkasse",
     "previews": "bun scripts/previews.ts"
   },
   "dependencies": {
